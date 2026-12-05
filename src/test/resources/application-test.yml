@@ -1,0 +1,10 @@
+# Datasource comes from the Testcontainers @ServiceConnection in AbstractIntegrationTest.
+# ChatModel / EmbeddingModel are mocked in tests — no model server is called.
+spring:
+  ai:
+    ollama:
+      base-url: http://localhost:11434
+
+logging:
+  level:
+    az.ingress: DEBUG

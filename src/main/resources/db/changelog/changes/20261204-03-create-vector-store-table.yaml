@@ -1,0 +1,38 @@
+databaseChangeLog:
+  - changeSet:
+      id: 20261204-03-create-vector-store-table
+      author: elnur.ahmadov
+      comment: >
+        Spring AI PgVectorStore table. Read/written only through Spring AI VectorStore.
+        Dimension 1024 = bge-m3. Changing the embedding model requires a new changeset and full re-ingestion.
+      changes:
+        - createTable:
+            tableName: vector_store
+            remarks: Document chunks with their embeddings (Spring AI PgVectorStore)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  defaultValueComputed: gen_random_uuid()
+                  remarks: Chunk id
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_vector_store
+              - column:
+                  name: content
+                  type: text
+                  remarks: Chunk text
+              - column:
+                  name: metadata
+                  type: jsonb
+                  remarks: Chunk metadata (documentId, title, department, accessLevel, language, embeddingModel, ...)
+              - column:
+                  name: embedding
+                  type: vector(1024)
+                  remarks: Chunk embedding (bge-m3, 1024 dimensions)
+        - sql:
+            comment: HNSW index for cosine distance search
+            sql: CREATE INDEX ix_vector_store_embedding ON vector_store USING hnsw (embedding vector_cosine_ops)
+        - sql:
+            comment: Index for metadata filters (access control, documentId)
+            sql: CREATE INDEX ix_vector_store_metadata ON vector_store USING gin (metadata jsonb_path_ops)

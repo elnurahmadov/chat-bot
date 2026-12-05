@@ -1,0 +1,106 @@
+server:
+  port: 8080
+  servlet:
+    context-path: /chatbot
+
+spring:
+  application:
+    name: chatbot
+  profiles:
+    # Used only when no profile is set (e.g. plain "Run" in the IDE). dev/uat/prod always set SPRING_PROFILES_ACTIVE.
+    default: local
+  messages:
+    basename: messages
+    encoding: UTF-8
+    fallback-to-system-locale: false
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      # pgvector types/operators (<=>) live in the schema of the extension; make both schemas visible on every connection
+      connection-init-sql: SET search_path TO chatbot, public
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: chatbot
+  liquibase:
+    enabled: true
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+    default-schema: chatbot
+    liquibase-schema: chatbot
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 20MB
+  http:
+    clients:
+      connect-timeout: 10s
+      # LLM answers can take minutes on CPU-only servers
+      read-timeout: ${LLM_READ_TIMEOUT:10m}
+  ai:
+    retry:
+      # Each attempt may take minutes on CPU; do not multiply that by the default 10 attempts
+      max-attempts: 2
+    ollama:
+      base-url: ${LLM_BASE_URL}
+      chat:
+        model: ${LLM_CHAT_MODEL:qwen2.5:14b}
+        temperature: 0.1
+        # Context window: system prompt + retrieved chunks + history + question
+        num-ctx: 8192
+      embedding:
+        model: ${LLM_EMBEDDING_MODEL:bge-m3}
+    vectorstore:
+      pgvector:
+        # Table, index and extension are created by Liquibase — never by Spring AI
+        initialize-schema: false
+        schema-validation: true
+        schema-name: chatbot
+        table-name: vector_store
+        dimensions: ${EMBEDDING_DIMENSIONS:1024}
+        index-type: HNSW
+        distance-type: COSINE_DISTANCE
+
+chatbot:
+  rag:
+    top-k: 5
+    similarity-threshold: 0.5
+  chat:
+    max-history-messages: 6
+  guardrail:
+    max-question-length: 500
+    max-in-flight-questions: 5
+  ingestion:
+    chunk-size: 500
+    chunk-overlap: 50
+    default-access-level: INTERNAL
+    # Stored in document / chunk metadata so re-indexing needs can be detected after a model change
+    embedding-model-name: ${spring.ai.ollama.embedding.model}
+  access:
+    default-employee-access-levels: INTERNAL
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+springdoc:
+  show-actuator: true
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: alpha
+    tags-sorter: alpha

@@ -1,0 +1,8 @@
+databaseChangeLog:
+  - changeSet:
+      id: 20261204-01-create-extension-vector
+      author: elnur.ahmadov
+      comment: Enable pgvector for storing document embeddings
+      changes:
+        - sql:
+            sql: CREATE EXTENSION IF NOT EXISTS vector

@@ -1,0 +1,70 @@
+databaseChangeLog:
+  - changeSet:
+      id: 20261204-05-add-answer-metadata-to-chat-message
+      author: elnur.ahmadov
+      comment: Audit data of assistant answers (model, token usage, latency)
+      changes:
+        - addColumn:
+            tableName: chat_message
+            columns:
+              - column:
+                  name: model_name
+                  type: varchar(100)
+                  remarks: LLM that generated the answer (null for user messages and answers without an LLM call)
+              - column:
+                  name: prompt_tokens
+                  type: int
+                  remarks: Prompt tokens used for the answer
+              - column:
+                  name: completion_tokens
+                  type: int
+                  remarks: Completion tokens used for the answer
+              - column:
+                  name: latency_ms
+                  type: bigint
+                  remarks: Time to produce the answer in milliseconds
+
+  - changeSet:
+      id: 20261204-05-create-chat-message-source-table
+      author: elnur.ahmadov
+      changes:
+        - createTable:
+            tableName: chat_message_source
+            remarks: Document chunks retrieved and given to the LLM for an assistant answer (citations and audit)
+            columns:
+              - column:
+                  name: chat_message_id
+                  type: uuid
+                  remarks: Assistant message the source belongs to
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_chat_message_source_message
+                    references: chat_message(id)
+              - column:
+                  name: position
+                  type: int
+                  remarks: Rank of the chunk in the retrieval result (0 = best)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: chunk_id
+                  type: uuid
+                  remarks: Id of the chunk in vector_store at answer time
+                  constraints:
+                    nullable: false
+              - column:
+                  name: document_id
+                  type: uuid
+                  remarks: Source document id
+              - column:
+                  name: document_title
+                  type: varchar(255)
+                  remarks: Document title at answer time (kept even if the document changes later)
+              - column:
+                  name: score
+                  type: double precision
+                  remarks: Similarity score (0..1, higher is more similar)
+        - addPrimaryKey:
+            tableName: chat_message_source
+            columnNames: chat_message_id, position
+            constraintName: pk_chat_message_source

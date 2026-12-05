@@ -1,0 +1,85 @@
+plugins {
+    id 'java'
+    alias(libs.plugins.spring.boot)
+    alias(libs.plugins.spring.dependency.management)
+}
+
+group = 'az.ingress'
+version = '0.0.1-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+configurations {
+    compileOnly {
+        extendsFrom annotationProcessor
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation platform(libs.spring.ai.bom)
+
+    implementation libs.spring.boot.starter.webmvc
+    implementation libs.spring.boot.starter.data.jpa
+    implementation libs.spring.boot.starter.liquibase
+    implementation libs.spring.boot.starter.validation
+    implementation libs.spring.boot.starter.actuator
+    implementation libs.spring.ai.starter.model.ollama
+    implementation libs.spring.ai.starter.vector.store.pgvector
+    implementation libs.spring.ai.rag
+    implementation libs.spring.ai.tika.document.reader
+    implementation libs.mapstruct
+    implementation libs.springdoc.openapi.webmvc.ui
+    runtimeOnly libs.postgresql
+
+    // Order matters: Lombok first, then the binding, then MapStruct
+    annotationProcessor libs.lombok
+    annotationProcessor libs.lombok.mapstruct.binding
+    annotationProcessor libs.mapstruct.processor
+
+    testImplementation libs.spring.boot.starter.test
+    testImplementation libs.spring.boot.starter.webmvc.test
+    testImplementation libs.spring.boot.testcontainers
+    testImplementation libs.testcontainers.junit.jupiter
+    testImplementation libs.testcontainers.postgresql
+    testCompileOnly libs.lombok
+    testAnnotationProcessor libs.lombok
+    testRuntimeOnly libs.junit.platform.launcher
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-parameters']
+}
+
+tasks.named('compileJava', JavaCompile) {
+    options.compilerArgs += ['-Amapstruct.defaultComponentModel=spring']
+}
+
+// Unit tests: everything except *IT
+tasks.named('test', Test) {
+    useJUnitPlatform()
+    exclude '**/*IT.class'
+}
+
+// Integration tests: *IT classes, Testcontainers (requires Docker)
+def integrationTest = tasks.register('integrationTest', Test) {
+    description = 'Runs integration tests (*IT) with Testcontainers.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    include '**/*IT.class'
+    shouldRunAfter tasks.named('test')
+}
+
+tasks.named('check') {
+    dependsOn integrationTest
+}

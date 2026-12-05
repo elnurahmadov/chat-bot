@@ -1,0 +1,40 @@
+# Local development infrastructure only. Credentials here are for local use; dev/uat/prod use Vault / env.
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: chatbot-postgres
+    environment:
+      POSTGRES_DB: ${DB_NAME:-chatbot}
+      POSTGRES_USER: ${DB_USERNAME:-chatbot}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-chatbot}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # Local model server (OpenAI-compatible + native API). Models: see README "Run locally".
+  ollama:
+    image: ollama/ollama:latest
+    container_name: chatbot-ollama
+    ports:
+      - "${OLLAMA_PORT:-11434}:11434"
+    environment:
+      # Keep models loaded between requests (reloading from disk takes 30-60 s on CPU).
+      # Requests from the app send their own keep_alive (LLM_KEEP_ALIVE), which takes precedence.
+      OLLAMA_KEEP_ALIVE: 24h
+      # Both the chat model and bge-m3 stay in memory together
+      OLLAMA_MAX_LOADED_MODELS: 2
+    volumes:
+      - ollama-data:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  ollama-data:

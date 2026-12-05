@@ -1,0 +1,134 @@
+databaseChangeLog:
+  - changeSet:
+      id: 20261204-02-create-conversation-table
+      author: elnur.ahmadov
+      changes:
+        - createTable:
+            tableName: conversation
+            remarks: Chat conversation (thread) of one employee
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  remarks: Primary key (UUID v7)
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_conversation
+              - column:
+                  name: employee_username
+                  type: varchar(100)
+                  remarks: Username of the employee who owns the conversation
+                  constraints:
+                    nullable: false
+              - column:
+                  name: title
+                  type: varchar(255)
+                  remarks: Short conversation title shown in the history list
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  remarks: Creation time
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  remarks: Last update time
+                  constraints:
+                    nullable: false
+              - column:
+                  name: deleted
+                  type: boolean
+                  defaultValueBoolean: false
+                  remarks: Soft-delete flag (hard delete is not allowed)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: deleted_at
+                  type: timestamptz
+                  remarks: Time of soft delete
+              - column:
+                  name: deleted_by
+                  type: varchar(100)
+                  remarks: Username that soft-deleted the row
+        - createIndex:
+            tableName: conversation
+            indexName: ix_conversation_employee_username
+            columns:
+              - column:
+                  name: employee_username
+              - column:
+                  name: updated_at
+
+  - changeSet:
+      id: 20261204-02-create-chat-message-table
+      author: elnur.ahmadov
+      changes:
+        - createTable:
+            tableName: chat_message
+            remarks: Question or answer inside a conversation
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  remarks: Primary key (UUID v7)
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_chat_message
+              - column:
+                  name: conversation_id
+                  type: uuid
+                  remarks: Conversation the message belongs to
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_chat_message_conversation
+                    references: conversation(id)
+              - column:
+                  name: role
+                  type: varchar(20)
+                  remarks: Author of the message - USER or ASSISTANT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: content
+                  type: text
+                  remarks: Message text, PII-masked
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  remarks: Creation time
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  remarks: Last update time
+                  constraints:
+                    nullable: false
+              - column:
+                  name: deleted
+                  type: boolean
+                  defaultValueBoolean: false
+                  remarks: Soft-delete flag (hard delete is not allowed)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: deleted_at
+                  type: timestamptz
+                  remarks: Time of soft delete
+              - column:
+                  name: deleted_by
+                  type: varchar(100)
+                  remarks: Username that soft-deleted the row
+        - sql:
+            sql: ALTER TABLE chat_message ADD CONSTRAINT ck_chat_message_role CHECK (role IN ('USER', 'ASSISTANT'))
+        - createIndex:
+            tableName: chat_message
+            indexName: ix_chat_message_conversation_id
+            columns:
+              - column:
+                  name: conversation_id
+              - column:
+                  name: created_at

@@ -1,0 +1,109 @@
+databaseChangeLog:
+  - changeSet:
+      id: 20261204-04-create-document-table
+      author: elnur.ahmadov
+      changes:
+        - createTable:
+            tableName: document
+            remarks: Source document of the knowledge base (one uploaded file)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  remarks: Primary key (UUID v7); stored as documentId in chunk metadata
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_document
+              - column:
+                  name: title
+                  type: varchar(255)
+                  remarks: Document title shown in answer citations
+                  constraints:
+                    nullable: false
+              - column:
+                  name: file_name
+                  type: varchar(255)
+                  remarks: Original file name
+                  constraints:
+                    nullable: false
+              - column:
+                  name: content_type
+                  type: varchar(100)
+                  remarks: MIME type of the uploaded file
+              - column:
+                  name: content_hash
+                  type: varchar(64)
+                  remarks: SHA-256 of the file content (hex), used to detect duplicates and changes
+                  constraints:
+                    nullable: false
+              - column:
+                  name: department
+                  type: varchar(100)
+                  remarks: Owning department; used by the retrieval access filter
+              - column:
+                  name: access_level
+                  type: varchar(50)
+                  remarks: Access level; used by the retrieval access filter
+                  constraints:
+                    nullable: false
+              - column:
+                  name: language
+                  type: varchar(5)
+                  remarks: Document language (az, ru, en)
+              - column:
+                  name: status
+                  type: varchar(20)
+                  remarks: Lifecycle status (ACTIVE, ...)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: chunk_count
+                  type: int
+                  remarks: Number of chunks stored in vector_store
+                  constraints:
+                    nullable: false
+              - column:
+                  name: embedding_model
+                  type: varchar(100)
+                  remarks: Embedding model used to index the document
+                  constraints:
+                    nullable: false
+              - column:
+                  name: uploaded_by
+                  type: varchar(100)
+                  remarks: Username of the admin who uploaded the document
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  remarks: Creation time
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  remarks: Last update time
+                  constraints:
+                    nullable: false
+              - column:
+                  name: deleted
+                  type: boolean
+                  defaultValueBoolean: false
+                  remarks: Soft-delete flag (hard delete is not allowed)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: deleted_at
+                  type: timestamptz
+                  remarks: Time of soft delete
+              - column:
+                  name: deleted_by
+                  type: varchar(100)
+                  remarks: Username that soft-deleted the row
+        - createIndex:
+            tableName: document
+            indexName: ix_document_content_hash
+            columns:
+              - column:
+                  name: content_hash

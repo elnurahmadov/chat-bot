@@ -1,0 +1,21 @@
+# Local development: PostgreSQL + Ollama from docker-compose.yml. Defaults match the local containers only.
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/chatbot?currentSchema=chatbot,public}
+    username: ${DB_USERNAME:chatbot}
+    password: ${DB_PASSWORD:chatbot}
+  ai:
+    ollama:
+      base-url: ${LLM_BASE_URL:http://localhost:11434}
+      chat:
+        # Smaller model for CPU-only laptops (~2x faster than qwen2.5:14b). Override with LLM_CHAT_MODEL.
+        model: ${LLM_CHAT_MODEL:qwen2.5:7b}
+        # Keep the model in memory between requests — reloading it from disk takes 30-60 s on CPU.
+        # Sent with every request, so it overrides the server's OLLAMA_KEEP_ALIVE.
+        keep-alive: ${LLM_KEEP_ALIVE:24h}
+      embedding:
+        keep-alive: ${LLM_KEEP_ALIVE:24h}
+
+logging:
+  level:
+    az.ingress: DEBUG

@@ -19,10 +19,6 @@ import az.ingress.core.exception.ModelUnavailableException;
 import az.ingress.core.exception.QuestionTooLongException;
 import az.ingress.core.prompt.PromptTemplates;
 import az.ingress.core.security.EmployeeContext;
-import java.util.List;
-import java.util.UUID;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
@@ -36,6 +32,11 @@ import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * One question → one grounded answer:
@@ -57,6 +58,40 @@ public class ChatServiceImpl implements ChatService {
     private final ChatbotProperties properties;
     private final MessageSource messageSource;
 
+    private static List<Message> toMessages(List<ChatTurn.HistoryMessage> history) {
+        return history.stream()
+            .map(m -> m.role() == MessageRole.USER ? (Message) new UserMessage(m.content()) : new AssistantMessage(m.content()))
+            .toList();
+    }
+
+    /**
+     * Numbered chunks with their document title, so the model can cite the source.
+     */
+    private static String formatDocuments(List<Document> documents) {
+        return IntStream.range(0, documents.size())
+            .mapToObj(i -> "[%d] Title: %s%n%s".formatted(i + 1, documents.get(i).getMetadata().get(ChunkMetadata.TITLE),
+                documents.get(i).getText()))
+            .collect(Collectors.joining("\n\n"));
+    }
+
+    private static List<ChatMessageSource> toSources(List<Document> documents) {
+        return documents.stream()
+            .map(d -> new ChatMessageSource(
+                UUID.fromString(d.getId()),
+                toUuid(d.getMetadata().get(ChunkMetadata.DOCUMENT_ID)),
+                (String) d.getMetadata().get(ChunkMetadata.TITLE),
+                d.getScore()))
+            .toList();
+    }
+
+    private static UUID toUuid(Object value) {
+        return value == null ? null : UUID.fromString(value.toString());
+    }
+
+    private static long elapsedMs(long startNanos) {
+        return (System.nanoTime() - startNanos) / 1_000_000;
+    }
+
     @Override
     public ChatAnswerResponse ask(EmployeeContext employee, ChatQuestionRequest request) {
         String question = request.question().strip();
@@ -73,15 +108,15 @@ public class ChatServiceImpl implements ChatService {
             long start = System.nanoTime();
             List<Document> documents = retrieve(employee, maskedQuestion);
             AnswerRecord answer = documents.isEmpty()
-                    ? noInformationAnswer(start)
-                    : generateAnswer(turn, maskedQuestion, documents, start);
+                ? noInformationAnswer(start)
+                : generateAnswer(turn, maskedQuestion, documents, start);
 
             ChatMessage saved = conversationService.saveAnswer(turn.conversationId(), answer);
             log.info("Chat answer saved: conversation={}, message={}, model={}, promptTokens={}, completionTokens={}, {} ms",
-                    turn.conversationId(), saved.getId(), answer.modelName(), answer.promptTokens(), answer.completionTokens(),
-                    answer.latencyMs());
+                turn.conversationId(), saved.getId(), answer.modelName(), answer.promptTokens(), answer.completionTokens(),
+                answer.latencyMs());
             return new ChatAnswerResponse(turn.conversationId(), saved.getId(), answer.content(),
-                    SourceResponse.distinctByDocument(answer.sources()), message("chat.disclaimer"));
+                SourceResponse.distinctByDocument(answer.sources()), message("chat.disclaimer"));
         }
     }
 
@@ -94,23 +129,26 @@ public class ChatServiceImpl implements ChatService {
         }
     }
 
-    /** Nothing relevant (or nothing the employee may read): fixed answer, no LLM call, no hallucination risk. */
+    /**
+     * Nothing relevant (or nothing the employee may read): fixed answer, no LLM call, no hallucination risk.
+     */
     private AnswerRecord noInformationAnswer(long start) {
-        return new AnswerRecord(message("chat.no-information"), null, null, null, elapsedMs(start), List.of());
+        return new AnswerRecord(message("chat.no-information"), null, null
+            , null, elapsedMs(start), List.of());
     }
 
     private AnswerRecord generateAnswer(ChatTurn turn, String question, List<Document> documents, long start) {
         log.info("Calling LLM: conversation={}, chunks={}, history={} (can take minutes on CPU-only model servers)",
-                turn.conversationId(), documents.size(), turn.history().size());
+            turn.conversationId(), documents.size(), turn.history().size());
         ChatResponse response;
         try {
             response = chatClient.prompt()
-                    .messages(toMessages(turn.history()))
-                    .user(user -> user.text(prompts.userPrompt())
-                            .param("documents", formatDocuments(documents))
-                            .param("question", question))
-                    .call()
-                    .chatResponse();
+                .messages(toMessages(turn.history()))
+                .user(user -> user.text(prompts.userPrompt())
+                    .param("documents", formatDocuments(documents))
+                    .param("question", question))
+                .call()
+                .chatResponse();
         } catch (RuntimeException ex) {
             log.error("LLM call failed", ex);
             throw new ModelUnavailableException(ex);
@@ -122,44 +160,12 @@ public class ChatServiceImpl implements ChatService {
         }
         Usage usage = response.getMetadata().getUsage();
         return new AnswerRecord(text.strip(), response.getMetadata().getModel(),
-                usage == null ? null : usage.getPromptTokens(),
-                usage == null ? null : usage.getCompletionTokens(),
-                elapsedMs(start), toSources(documents));
-    }
-
-    private static List<Message> toMessages(List<ChatTurn.HistoryMessage> history) {
-        return history.stream()
-                .map(m -> m.role() == MessageRole.USER ? (Message) new UserMessage(m.content()) : new AssistantMessage(m.content()))
-                .toList();
-    }
-
-    /** Numbered chunks with their document title, so the model can cite the source. */
-    private static String formatDocuments(List<Document> documents) {
-        return IntStream.range(0, documents.size())
-                .mapToObj(i -> "[%d] Title: %s%n%s".formatted(i + 1, documents.get(i).getMetadata().get(ChunkMetadata.TITLE),
-                        documents.get(i).getText()))
-                .collect(Collectors.joining("\n\n"));
-    }
-
-    private static List<ChatMessageSource> toSources(List<Document> documents) {
-        return documents.stream()
-                .map(d -> new ChatMessageSource(
-                        UUID.fromString(d.getId()),
-                        toUuid(d.getMetadata().get(ChunkMetadata.DOCUMENT_ID)),
-                        (String) d.getMetadata().get(ChunkMetadata.TITLE),
-                        d.getScore()))
-                .toList();
-    }
-
-    private static UUID toUuid(Object value) {
-        return value == null ? null : UUID.fromString(value.toString());
+            usage == null ? null : usage.getPromptTokens(),
+            usage == null ? null : usage.getCompletionTokens(),
+            elapsedMs(start), toSources(documents));
     }
 
     private String message(String key) {
         return messageSource.getMessage(key, null, key, LocaleContextHolder.getLocale());
-    }
-
-    private static long elapsedMs(long startNanos) {
-        return (System.nanoTime() - startNanos) / 1_000_000;
     }
 }

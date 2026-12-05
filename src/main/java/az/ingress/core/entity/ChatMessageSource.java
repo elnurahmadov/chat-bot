@@ -2,13 +2,16 @@ package az.ingress.core.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
-import java.util.UUID;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** A chunk that was retrieved and given to the LLM for an answer. */
+import java.util.UUID;
+
+/**
+ * A chunk that was retrieved and given to the LLM for an answer.
+ */
 @Getter
 @Setter
 @Embeddable

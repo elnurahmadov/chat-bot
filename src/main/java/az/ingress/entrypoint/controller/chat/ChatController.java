@@ -24,8 +24,8 @@ public class ChatController {
 
     @PostMapping
     @Operation(summary = "Ask a question and get a grounded answer with sources",
-            description = "Without conversationId a new conversation is started. Answer time depends on the model server "
-                    + "(can be minutes on CPU). Use Accept-Language (az, ru, en) for fixed texts such as the disclaimer.")
+        description = "Without conversationId a new conversation is started. Answer time depends on the model server "
+            + "(can be minutes on CPU). Use Accept-Language (az, ru, en) for fixed texts such as the disclaimer.")
     public ChatAnswerResponse ask(@Parameter(hidden = true) EmployeeContext employee,
                                   @Valid @RequestBody ChatQuestionRequest request) {
         return chatService.ask(employee, request);

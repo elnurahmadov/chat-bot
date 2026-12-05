@@ -5,6 +5,7 @@ import az.ingress.business.dto.ConversationResponse;
 import az.ingress.business.dto.CreateConversationRequest;
 import az.ingress.core.entity.ChatMessage;
 import az.ingress.core.security.EmployeeContext;
+
 import java.util.List;
 import java.util.UUID;
 
@@ -16,15 +17,21 @@ public interface ConversationService {
 
     ConversationResponse create(EmployeeContext employee, CreateConversationRequest request);
 
-    /** Own conversations, most recently updated first. */
+    /**
+     * Own conversations, most recently updated first.
+     */
     List<ConversationResponse> list(EmployeeContext employee);
 
     ConversationResponse get(EmployeeContext employee, UUID id);
 
-    /** Messages of an own conversation, oldest first. */
+    /**
+     * Messages of an own conversation, oldest first.
+     */
     List<ChatMessageResponse> getMessages(EmployeeContext employee, UUID id);
 
-    /** Soft delete: the conversation is hidden from the employee, the data stays in the database. */
+    /**
+     * Soft delete: the conversation is hidden from the employee, the data stays in the database.
+     */
     void delete(EmployeeContext employee, UUID id);
 
     /**
@@ -33,6 +40,8 @@ public interface ConversationService {
      */
     ChatTurn startTurn(EmployeeContext employee, UUID conversationId, String maskedQuestion);
 
-    /** Used by the chat flow: stores the assistant answer with its audit data. */
+    /**
+     * Used by the chat flow: stores the assistant answer with its audit data.
+     */
     ChatMessage saveAnswer(UUID conversationId, AnswerRecord answer);
 }

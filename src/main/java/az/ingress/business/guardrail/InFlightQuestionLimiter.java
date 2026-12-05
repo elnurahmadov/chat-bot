@@ -2,9 +2,10 @@ package az.ingress.business.guardrail;
 
 import az.ingress.core.configuration.ChatbotProperties;
 import az.ingress.core.exception.TooManyQuestionsException;
+import org.springframework.stereotype.Component;
+
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.springframework.stereotype.Component;
 
 /**
  * Limits how many questions one employee can have "in flight" (sent, not yet answered) at the same time.
@@ -20,7 +21,9 @@ public class InFlightQuestionLimiter {
         this.maxInFlight = properties.guardrail().maxInFlightQuestions();
     }
 
-    /** Reserves a slot; close the returned permit when the answer is done (use try-with-resources). */
+    /**
+     * Reserves a slot; close the returned permit when the answer is done (use try-with-resources).
+     */
     public Permit acquire(String username) {
         AtomicInteger counter = inFlight.computeIfAbsent(username, key -> new AtomicInteger());
         if (counter.incrementAndGet() > maxInFlight) {

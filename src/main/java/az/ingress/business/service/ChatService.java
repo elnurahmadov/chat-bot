@@ -4,7 +4,9 @@ import az.ingress.business.dto.ChatAnswerResponse;
 import az.ingress.business.dto.ChatQuestionRequest;
 import az.ingress.core.security.EmployeeContext;
 
-/** Answers employees' questions from the bank's documents (RAG). */
+/**
+ * Answers employees' questions from the bank's documents (RAG).
+ */
 public interface ChatService {
 
     /**

@@ -4,27 +4,28 @@ import az.ingress.business.dto.ChatMessageResponse;
 import az.ingress.business.dto.ConversationResponse;
 import az.ingress.business.dto.CreateConversationRequest;
 import az.ingress.business.mapper.ConversationMapper;
+import az.ingress.business.repository.ChatMessageRepository;
+import az.ingress.business.repository.ConversationRepository;
 import az.ingress.business.service.AnswerRecord;
 import az.ingress.business.service.ChatTurn;
 import az.ingress.business.service.ConversationService;
-import az.ingress.business.repository.ChatMessageRepository;
-import az.ingress.business.repository.ConversationRepository;
 import az.ingress.core.configuration.ChatbotProperties;
 import az.ingress.core.entity.ChatMessage;
 import az.ingress.core.entity.Conversation;
 import az.ingress.core.entity.MessageRole;
 import az.ingress.core.exception.ConversationNotFoundException;
 import az.ingress.core.security.EmployeeContext;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.UUID;
 
 /**
  * Conversations of the current employee. An employee can only see and change their own conversations;
@@ -43,6 +44,11 @@ public class ConversationServiceImpl implements ConversationService {
     private final ConversationMapper conversationMapper;
     private final ChatbotProperties properties;
 
+    private static String toTitle(String question) {
+        String singleLine = question.replaceAll("\\s+", " ").strip();
+        return singleLine.length() <= TITLE_MAX_LENGTH ? singleLine : singleLine.substring(0, TITLE_MAX_LENGTH - 1) + "…";
+    }
+
     @Transactional
     @Override
     public ConversationResponse create(EmployeeContext employee, CreateConversationRequest request) {
@@ -54,7 +60,7 @@ public class ConversationServiceImpl implements ConversationService {
     @Override
     public List<ConversationResponse> list(EmployeeContext employee) {
         return conversationMapper.toResponses(
-                conversationRepository.findAllByEmployeeUsernameOrderByUpdatedAtDesc(employee.username()));
+            conversationRepository.findAllByEmployeeUsernameOrderByUpdatedAtDesc(employee.username()));
     }
 
     @Override
@@ -66,10 +72,12 @@ public class ConversationServiceImpl implements ConversationService {
     public List<ChatMessageResponse> getMessages(EmployeeContext employee, UUID id) {
         Conversation conversation = findOwn(employee, id);
         return conversationMapper.toMessageResponses(
-                chatMessageRepository.findAllByConversationIdOrderByCreatedAtAsc(conversation.getId()));
+            chatMessageRepository.findAllByConversationIdOrderByCreatedAtAsc(conversation.getId()));
     }
 
-    /** Soft delete: the conversation is hidden from the employee, the data stays in the database. */
+    /**
+     * Soft delete: the conversation is hidden from the employee, the data stays in the database.
+     */
     @Transactional
     @Override
     public void delete(EmployeeContext employee, UUID id) {
@@ -86,8 +94,8 @@ public class ConversationServiceImpl implements ConversationService {
     @Override
     public ChatTurn startTurn(EmployeeContext employee, UUID conversationId, String maskedQuestion) {
         Conversation conversation = conversationId == null
-                ? newConversation(employee, toTitle(maskedQuestion))
-                : findOwn(employee, conversationId);
+            ? newConversation(employee, toTitle(maskedQuestion))
+            : findOwn(employee, conversationId);
 
         List<ChatTurn.HistoryMessage> history = conversationId == null ? List.of() : loadHistory(conversation.getId());
 
@@ -100,12 +108,14 @@ public class ConversationServiceImpl implements ConversationService {
         return new ChatTurn(conversation.getId(), history);
     }
 
-    /** Stores the assistant answer with its audit data and moves the conversation to the top of the list. */
+    /**
+     * Stores the assistant answer with its audit data and moves the conversation to the top of the list.
+     */
     @Transactional
     @Override
     public ChatMessage saveAnswer(UUID conversationId, AnswerRecord answer) {
         Conversation conversation = conversationRepository.findById(conversationId)
-                .orElseThrow(() -> new ConversationNotFoundException(conversationId));
+            .orElseThrow(() -> new ConversationNotFoundException(conversationId));
         conversation.setUpdatedAt(Instant.now());
 
         ChatMessage message = new ChatMessage();
@@ -126,9 +136,9 @@ public class ConversationServiceImpl implements ConversationService {
             return List.of();
         }
         List<ChatTurn.HistoryMessage> history = new ArrayList<>(chatMessageRepository
-                .findByConversationIdOrderByCreatedAtDesc(conversationId, Limit.of(max)).stream()
-                .map(m -> new ChatTurn.HistoryMessage(m.getRole(), m.getContent()))
-                .toList());
+            .findByConversationIdOrderByCreatedAtDesc(conversationId, Limit.of(max)).stream()
+            .map(m -> new ChatTurn.HistoryMessage(m.getRole(), m.getContent()))
+            .toList());
         Collections.reverse(history);
         return history;
     }
@@ -143,11 +153,6 @@ public class ConversationServiceImpl implements ConversationService {
 
     private Conversation findOwn(EmployeeContext employee, UUID id) {
         return conversationRepository.findByIdAndEmployeeUsername(id, employee.username())
-                .orElseThrow(() -> new ConversationNotFoundException(id));
-    }
-
-    private static String toTitle(String question) {
-        String singleLine = question.replaceAll("\\s+", " ").strip();
-        return singleLine.length() <= TITLE_MAX_LENGTH ? singleLine : singleLine.substring(0, TITLE_MAX_LENGTH - 1) + "…";
+            .orElseThrow(() -> new ConversationNotFoundException(id));
     }
 }

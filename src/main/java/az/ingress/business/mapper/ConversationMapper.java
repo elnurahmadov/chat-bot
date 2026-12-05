@@ -6,8 +6,9 @@ import az.ingress.business.dto.SourceResponse;
 import az.ingress.core.entity.ChatMessage;
 import az.ingress.core.entity.ChatMessageSource;
 import az.ingress.core.entity.Conversation;
-import java.util.List;
 import org.mapstruct.Mapper;
+
+import java.util.List;
 
 @Mapper
 public interface ConversationMapper {

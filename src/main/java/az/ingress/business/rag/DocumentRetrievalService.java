@@ -2,8 +2,6 @@ package az.ingress.business.rag;
 
 import az.ingress.core.configuration.ChatbotProperties;
 import az.ingress.core.security.EmployeeContext;
-import java.util.ArrayList;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.rag.Query;
@@ -12,6 +10,9 @@ import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.ai.vectorstore.filter.Filter;
 import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
 import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Finds the chunks relevant to a question. ALWAYS applies the employee's access filter — never bypass it.
@@ -25,11 +26,11 @@ public class DocumentRetrievalService {
 
     public List<Document> retrieve(EmployeeContext employee, String question) {
         VectorStoreDocumentRetriever retriever = VectorStoreDocumentRetriever.builder()
-                .vectorStore(vectorStore)
-                .topK(properties.rag().topK())
-                .similarityThreshold(properties.rag().similarityThreshold())
-                .filterExpression(accessFilter(employee))
-                .build();
+            .vectorStore(vectorStore)
+            .topK(properties.rag().topK())
+            .similarityThreshold(properties.rag().similarityThreshold())
+            .filterExpression(accessFilter(employee))
+            .build();
         return retriever.retrieve(new Query(question));
     }
 

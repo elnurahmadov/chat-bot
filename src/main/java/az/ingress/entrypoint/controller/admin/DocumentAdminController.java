@@ -9,10 +9,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -21,6 +18,11 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
+
+import static org.springframework.http.HttpStatus.CREATED;
+import static org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE;
 
 /**
  * Knowledge-base management. TODO: restrict to the KB_ADMIN role once authentication is integrated
@@ -34,21 +36,21 @@ public class DocumentAdminController {
 
     private final DocumentIngestionService ingestionService;
 
-    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @ResponseStatus(HttpStatus.CREATED)
+    @PostMapping(consumes = MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(CREATED)
     @Operation(summary = "Upload and index a document (PDF, DOCX, TXT, HTML, ...)",
-            description = "Text is extracted, split into chunks, embedded and stored. Identical files are rejected (409).")
+        description = "Text is extracted, split into chunks, embedded and stored. Identical files are rejected (409).")
     public DocumentResponse upload(
-            @Parameter(hidden = true) EmployeeContext admin,
-            @RequestPart("file") MultipartFile file,
-            @Parameter(description = "Title shown in citations; defaults to the file name")
-            @RequestParam(required = false) @Size(max = 255) String title,
-            @Parameter(description = "Owning department")
-            @RequestParam(required = false) @Size(max = 100) String department,
-            @Parameter(description = "Access level; defaults to chatbot.ingestion.default-access-level")
-            @RequestParam(required = false) @Size(max = 50) String accessLevel,
-            @Parameter(description = "Document language: az, ru or en")
-            @RequestParam(required = false) @Pattern(regexp = "az|ru|en") String language) {
+        @Parameter(hidden = true) EmployeeContext admin,
+        @RequestPart("file") MultipartFile file,
+        @Parameter(description = "Title shown in citations; defaults to the file name")
+        @RequestParam(required = false) @Size(max = 255) String title,
+        @Parameter(description = "Owning department")
+        @RequestParam(required = false) @Size(max = 100) String department,
+        @Parameter(description = "Access level; defaults to chatbot.ingestion.default-access-level")
+        @RequestParam(required = false) @Size(max = 50) String accessLevel,
+        @Parameter(description = "Document language: az, ru or en")
+        @RequestParam(required = false) @Pattern(regexp = "az|ru|en") String language) {
         return ingestionService.upload(admin, new UploadCommand(file, title, department, accessLevel, language));
     }
 

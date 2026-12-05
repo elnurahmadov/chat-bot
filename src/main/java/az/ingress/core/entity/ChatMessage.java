@@ -11,11 +11,12 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
-import java.util.ArrayList;
-import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.SQLRestriction;
+
+import java.util.ArrayList;
+import java.util.List;
 
 @Getter
 @Setter
@@ -32,7 +33,9 @@ public class ChatMessage extends BaseEntity {
     @Column(name = "role", nullable = false, length = 20)
     private MessageRole role;
 
-    /** Always stored PII-masked. */
+    /**
+     * Always stored PII-masked.
+     */
     @Column(name = "content", nullable = false, columnDefinition = "text")
     private String content;
 

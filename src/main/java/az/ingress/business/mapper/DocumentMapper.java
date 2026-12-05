@@ -2,8 +2,9 @@ package az.ingress.business.mapper;
 
 import az.ingress.business.dto.DocumentResponse;
 import az.ingress.core.entity.Document;
-import java.util.List;
 import org.mapstruct.Mapper;
+
+import java.util.List;
 
 @Mapper
 public interface DocumentMapper {

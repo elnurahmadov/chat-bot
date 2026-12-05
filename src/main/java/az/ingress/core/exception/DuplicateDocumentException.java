@@ -1,7 +1,8 @@
 package az.ingress.core.exception;
 
-import java.util.UUID;
 import org.springframework.http.HttpStatus;
+
+import java.util.UUID;
 
 public class DuplicateDocumentException extends ChatbotException {
 

@@ -15,22 +15,24 @@ public class OpenApiConfiguration {
     @Bean
     OpenAPI chatbotOpenApi() {
         return new OpenAPI()
-                .info(new Info()
-                        .title("Bank Assistant Chatbot API")
-                        .description("Internal AI assistant for bank employees (RAG over internal documents).")
-                        .version("v1"));
+            .info(new Info()
+                .title("Bank Assistant Chatbot API")
+                .description("Internal AI assistant for bank employees (RAG over internal documents).")
+                .version("v1"));
     }
 
-    /** Shows the temporary employee header on every business endpoint in Swagger UI. */
+    /**
+     * Shows the temporary employee header on every business endpoint in Swagger UI.
+     */
     @Bean
     OpenApiCustomizer employeeHeaderCustomizer() {
         return openApi -> openApi.getPaths().forEach((path, item) -> {
             if (path.startsWith("/api/")) {
                 item.readOperations().forEach(operation -> operation.addParametersItem(new HeaderParameter()
-                        .name(HeaderEmployeeContextResolver.HEADER)
-                        .description("TEMPORARY: employee username until authentication is integrated")
-                        .required(true)
-                        .schema(new StringSchema().example("test.user"))));
+                    .name(HeaderEmployeeContextResolver.HEADER)
+                    .description("TEMPORARY: employee username until authentication is integrated")
+                    .required(true)
+                    .schema(new StringSchema().example("test.user"))));
             }
         });
     }

@@ -158,10 +158,11 @@ public class ChatServiceImpl implements ChatService {
         if (!StringUtils.hasText(text)) {
             return noInformationAnswer(start);
         }
+        // getUsage() is never null: Spring AI returns EmptyUsage (0 tokens) when the model reports none
         Usage usage = response.getMetadata().getUsage();
         return new AnswerRecord(text.strip(), response.getMetadata().getModel(),
-            usage == null ? null : usage.getPromptTokens(),
-            usage == null ? null : usage.getCompletionTokens(),
+            usage.getPromptTokens(),
+            usage.getCompletionTokens(),
             elapsedMs(start), toSources(documents));
     }
 

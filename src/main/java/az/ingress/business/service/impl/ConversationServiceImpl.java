@@ -76,7 +76,7 @@ public class ConversationServiceImpl implements ConversationService {
     }
 
     /**
-     * Soft delete: the conversation is hidden from the employee, the data stays in the database.
+     * Softly delete: the conversation is hidden from the employee, the data stays in the database.
      */
     @Transactional
     @Override
@@ -88,7 +88,7 @@ public class ConversationServiceImpl implements ConversationService {
 
     /**
      * Opens a question turn: resolves (or creates) the conversation, loads its recent history and stores the
-     * (already PII-masked) question. Short transaction — the LLM is called outside of it.
+     * (already PII-masked) question. Short transaction — the LLM is called outside it.
      */
     @Transactional
     @Override

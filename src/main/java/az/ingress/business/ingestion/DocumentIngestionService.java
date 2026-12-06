@@ -5,9 +5,13 @@ import az.ingress.core.security.EmployeeContext;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
- * Knowledge-base documents: upload and index, list.
+ * Knowledge-base documents: upload and index, new versions, removal, list.
+ * <p>
+ * Old versions and removed documents are soft-deleted; their chunks are physically removed from
+ * {@code vector_store}, which is an index rebuildable from the documents, not a business record.
  */
 public interface DocumentIngestionService {
 
@@ -17,7 +21,20 @@ public interface DocumentIngestionService {
     DocumentResponse upload(EmployeeContext admin, UploadCommand command);
 
     /**
-     * Indexed documents, newest first.
+     * Indexes a new version of an active document and retires the old one in the same transaction: the old row is
+     * soft-deleted with status {@code SUPERSEDED} and its chunks are removed from the index. Metadata not given in
+     * the command (title, department, access level, language) is taken over from the old version.
+     */
+    DocumentResponse uploadNewVersion(EmployeeContext admin, UUID documentId, UploadCommand command);
+
+    /**
+     * Removes an active document from answers: the row is soft-deleted with status {@code REMOVED} and its chunks are
+     * removed from the index.
+     */
+    void remove(EmployeeContext admin, UUID documentId);
+
+    /**
+     * Active documents, newest first.
      */
     List<DocumentResponse> list();
 

@@ -9,6 +9,8 @@ import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.SQLRestriction;
 
+import java.util.UUID;
+
 /**
  * A knowledge-base document. Its chunks live in {@code vector_store} (Spring AI VectorStore) with
  * {@code documentId = id} in their metadata.
@@ -53,4 +55,13 @@ public class Document extends BaseEntity {
 
     @Column(name = "uploaded_by", nullable = false, length = 100)
     private String uploadedBy;
+
+    @Column(name = "version", nullable = false)
+    private int version = 1;
+
+    /**
+     * Previous version of this document (soft-deleted, {@link DocumentStatus#SUPERSEDED}); null for version 1.
+     */
+    @Column(name = "previous_version_id")
+    private UUID previousVersionId;
 }

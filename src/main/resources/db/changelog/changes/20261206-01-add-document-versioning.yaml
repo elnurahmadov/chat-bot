@@ -1,0 +1,40 @@
+databaseChangeLog:
+  - changeSet:
+      id: 20261206-01-add-document-versioning
+      author: elnur.ahmadov
+      comment: >-
+        Document versions and removal. Old versions / removed documents are soft-deleted; their chunks are removed
+        from vector_store (an index, not a business record), so audit keeps a snapshot of the cited chunk text.
+      changes:
+        - addColumn:
+            tableName: document
+            columns:
+              - column:
+                  name: version
+                  type: int
+                  defaultValueNumeric: 1
+                  remarks: Version number of the document, starting at 1; a new upload of the same document increments it
+                  constraints:
+                    nullable: false
+              - column:
+                  name: previous_version_id
+                  type: uuid
+                  remarks: Document row of the previous version (soft-deleted, status SUPERSEDED); null for version 1
+                  constraints:
+                    nullable: true
+                    foreignKeyName: fk_document_previous_version
+                    references: document(id)
+        - setColumnRemarks:
+            tableName: document
+            columnName: status
+            columnDataType: varchar(20)
+            remarks: Lifecycle status (ACTIVE, SUPERSEDED = replaced by a newer version, REMOVED = removed by an admin)
+        - addColumn:
+            tableName: chat_message_source
+            columns:
+              - column:
+                  name: chunk_content
+                  type: text
+                  remarks: >-
+                    Text of the chunk at answer time; kept for audit because chunks of old or removed documents are
+                    deleted from vector_store

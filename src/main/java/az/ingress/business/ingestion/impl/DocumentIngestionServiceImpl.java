@@ -8,6 +8,7 @@ import az.ingress.business.repository.DocumentRepository;
 import az.ingress.core.configuration.ChatbotProperties;
 import az.ingress.core.entity.Document;
 import az.ingress.core.entity.DocumentStatus;
+import az.ingress.core.exception.DocumentNotFoundException;
 import az.ingress.core.exception.DocumentWithoutTextException;
 import az.ingress.core.exception.DuplicateDocumentException;
 import az.ingress.core.exception.ModelUnavailableException;
@@ -17,6 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.reader.tika.TikaDocumentReader;
 import org.springframework.ai.transformer.splitter.TokenTextSplitter;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,11 +32,13 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.IntStream;
 
 /**
  * ETL for manually uploaded documents: read (Tika) → split (TokenTextSplitter) → enrich metadata → embed + store
- * (VectorStore). The document row and its chunks are written in one transaction.
+ * (VectorStore). The document row and its chunks are written in one transaction; so are a new version and the
+ * retirement of the old one (VectorStore uses JdbcTemplate on the same DataSource and joins the JPA transaction).
  */
 @Slf4j
 @Service
@@ -87,9 +91,48 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
         return StringUtils.hasText(value) ? value.strip() : null;
     }
 
+    private static String firstText(String value, String fallback) {
+        return StringUtils.hasText(value) ? value.strip() : fallback;
+    }
+
     @Transactional
     @Override
     public DocumentResponse upload(EmployeeContext admin, UploadCommand command) {
+        Document document = index(admin, command, null);
+        return documentMapper.toResponse(document);
+    }
+
+    @Transactional
+    @Override
+    public DocumentResponse uploadNewVersion(EmployeeContext admin, UUID documentId, UploadCommand command) {
+        Document previous = documentRepository.findById(documentId)
+            .orElseThrow(() -> new DocumentNotFoundException(documentId));
+        // New chunks are added before the old ones are removed; both happen in this transaction, so answers never see
+        // a moment without the document, and a failure (e.g. the embedding model is down) keeps the old version.
+        Document document = index(admin, command, previous);
+        retire(admin, previous, DocumentStatus.SUPERSEDED);
+        log.info("Document {} superseded by {} (version {})", previous.getId(), document.getId(), document.getVersion());
+        return documentMapper.toResponse(document);
+    }
+
+    @Transactional
+    @Override
+    public void remove(EmployeeContext admin, UUID documentId) {
+        Document document = documentRepository.findById(documentId)
+            .orElseThrow(() -> new DocumentNotFoundException(documentId));
+        retire(admin, document, DocumentStatus.REMOVED);
+        log.info("Document {} removed by {}", document.getId(), admin.username());
+    }
+
+    @Override
+    public List<DocumentResponse> list() {
+        return documentMapper.toResponses(documentRepository.findAllByOrderByCreatedAtDesc());
+    }
+
+    /**
+     * Stores a new document row (a new version of {@code previous} if given) and indexes its chunks.
+     */
+    private Document index(EmployeeContext admin, UploadCommand command, Document previous) {
         byte[] content = readBytes(command.file());
         if (content.length == 0) {
             throw new DocumentWithoutTextException();
@@ -104,14 +147,22 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
         List<org.springframework.ai.document.Document> pages = extractText(content, fileName);
 
         Document document = new Document();
-        document.setTitle(StringUtils.hasText(command.title()) ? command.title().strip() : fileName);
         document.setFileName(fileName);
         document.setContentType(command.file().getContentType());
         document.setContentHash(hash);
-        document.setDepartment(blankToNull(command.department()));
-        document.setAccessLevel(StringUtils.hasText(command.accessLevel())
-            ? command.accessLevel().strip() : properties.ingestion().defaultAccessLevel());
-        document.setLanguage(blankToNull(command.language()));
+        if (previous == null) {
+            document.setTitle(firstText(command.title(), fileName));
+            document.setDepartment(blankToNull(command.department()));
+            document.setAccessLevel(firstText(command.accessLevel(), properties.ingestion().defaultAccessLevel()));
+            document.setLanguage(blankToNull(command.language()));
+        } else {
+            document.setTitle(firstText(command.title(), previous.getTitle()));
+            document.setDepartment(firstText(command.department(), previous.getDepartment()));
+            document.setAccessLevel(firstText(command.accessLevel(), previous.getAccessLevel()));
+            document.setLanguage(firstText(command.language(), previous.getLanguage()));
+            document.setVersion(previous.getVersion() + 1);
+            document.setPreviousVersionId(previous.getId());
+        }
         document.setStatus(DocumentStatus.ACTIVE);
         document.setEmbeddingModel(properties.ingestion().embeddingModelName());
         document.setUploadedBy(admin.username());
@@ -125,12 +176,20 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
         }
         document.setChunkCount(chunks.size());
         log.info("Document {} indexed: {} chunks", document.getId(), chunks.size());
-        return documentMapper.toResponse(document);
+        return document;
     }
 
-    @Override
-    public List<DocumentResponse> list() {
-        return documentMapper.toResponses(documentRepository.findAllByOrderByCreatedAtDesc());
+    /**
+     * Takes a document out of answers: soft-deletes the row and removes its chunks from the index.
+     * The chunks are derived data; audit keeps the cited chunk text in {@code chat_message_source}.
+     */
+    private void retire(EmployeeContext admin, Document document, DocumentStatus status) {
+        vectorStore.delete(new FilterExpressionBuilder()
+            .eq(ChunkMetadata.DOCUMENT_ID, document.getId().toString())
+            .build());
+        document.setStatus(status);
+        document.markDeleted(admin.username());
+        documentRepository.saveAndFlush(document);
     }
 
     private List<org.springframework.ai.document.Document> extractText(byte[] content, String fileName) {

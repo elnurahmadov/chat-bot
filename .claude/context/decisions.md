@@ -24,6 +24,7 @@
 | 18 | 2026-12-04 | APIs are code-first `@RestController`s; no OpenAPI spec file / code generation.           |
 | 19 | 2026-12-04 | Local models: `qwen2.5:14b` (chat) and `bge-m3` (embeddings, 1024 dims) via Ollama.        |
 | 20 | 2026-12-04 | Local development uses `qwen2.5:7b` (faster on CPU) with keep-alive 24h; 14b stays the default elsewhere. |
+| 21 | 2026-12-06 | Option (a) of `ingestion.md` (resolves O7): `vector_store` chunks are an index and may be physically removed when a document is superseded or removed; the `Document` row is only soft-deleted and audit keeps the cited chunk text. Chosen by the development team — product-owner confirmation pending. |
 
 ## Open questions
 
@@ -35,10 +36,9 @@
 | O4 | Audit          | Retention period (Central Bank / internal policy); who may read audit logs; archive instead of purge (no hard delete)? |
 | O5 | PII            | Can documents contain PII that must be masked at ingestion?                                  |
 | O6 | Models         | Which LLM / embedding models are approved by Information Security; GPU availability.         |
-| O7 | Vector chunks  | Option (a) or (b) in `ingestion.md` — may index chunks be physically removed?                |
 | O8 | Feedback       | How do HR / other teams access feedback — API + role, DB report, or later analytics dashboard? |
 | O9 | KPI            | Target value for the positive feedback ratio.                                                |
 | O10| Lifecycle      | Are documents with a future `effectiveDate` retrievable before that date?                    |
 | O11| Rate limit     | Is "5 in-flight questions" the correct reading, or also a per-minute / per-day cap?          |
-| O12| Documents      | Delete / re-index API: deleting a document must also stop its chunks from being retrieved (see O7). Not implemented yet. |
+| O12| Documents      | New-version and delete APIs are implemented (decision 21). Still open: re-index API (e.g. after an embedding model change). |
 | O13| Infrastructure | Local CPU-only test (i5, no GPU): `qwen2.5:14b` ≈ 2 min per answer. Production needs a GPU server or a smaller model — sizing for 200–500 users. |

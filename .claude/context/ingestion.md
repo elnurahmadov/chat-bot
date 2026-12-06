@@ -28,9 +28,13 @@ upload → Tika/PDF reader → cleaner → TokenTextSplitter (chunk-size, chunk-
        → EmbeddingModel → VectorStore (vector_store table)
 ```
 
-- Identity: `source + externalId`. A SHA-256 content hash decides whether re-embedding is needed.
-- New version of a document: the old version's `Document` row is marked superseded (soft), its chunks are
-  removed from the index, chunks of the new version are added.
+- Identity (Phase 1, manual upload): the admin names the document being replaced —
+  `POST /api/v1/admin/documents/{id}/versions`. A file identical (SHA-256) to an active document is rejected (409).
+  Planned for synced sources: automatic identity by `source + externalId`.
+- New version of a document (implemented): in one transaction the new version is indexed (`version` + 1,
+  `previous_version_id` → old row, missing metadata taken over from the old version), then the old version's
+  `Document` row is soft-deleted with status `SUPERSEDED` and its chunks are removed from the index.
+- Admin remove (implemented): `DELETE /api/v1/admin/documents/{id}` — soft delete, status `REMOVED`, chunks removed.
 
 ## Document lifecycle & automatic expiry
 
@@ -46,16 +50,15 @@ upload → Tika/PDF reader → cleaner → TokenTextSplitter (chunk-size, chunk-
 - Retrieval additionally filters on `status == 'ACTIVE'`, so an expired document is never used even if the job
   has not run yet. (`OPEN`: whether `PENDING` documents with a future `effectiveDate` should be retrievable.)
 
-## Soft delete vs. vector chunks — `OPEN`
+## Soft delete vs. vector chunks — decided: option (a) (decision 21, 2026-12-06)
 
-The application forbids hard delete. Chunks in `vector_store` are *derived data* (rebuildable from the stored
-document). Two options:
+The application forbids hard delete. Chunks in `vector_store` are *derived data* (an index). Options considered:
 
-- **(a) Recommended:** `Document` rows are only soft-deleted; their chunks may be physically removed from
-  `vector_store` because they are an index, not a business record. To keep audit traceable, the audit record
-  stores a snapshot of the cited chunk content / document title + version, not just chunk ids.
+- **(a) Chosen:** `Document` rows are only soft-deleted; their chunks are physically removed from `vector_store`
+  because they are an index, not a business record. To keep audit traceable, `chat_message_source` stores the
+  cited chunk text (`chunk_content`) together with chunk id, document id and title.
 - **(b)** Chunks are never removed; they get `status` metadata and the retriever filter excludes inactive ones.
   Simpler rule, but the index grows and every query pays for the filter.
 
-`CLAUDE.md` and `README.md` currently say "old chunks are deleted" / "remove a document and its chunks" — update
-them once this is decided.
+Caveat: the original uploaded file is not stored, so after a document is superseded or removed only the chunks that
+were cited in answers remain (in audit). Storing the original files (e.g. DMS / object storage) is a separate question.

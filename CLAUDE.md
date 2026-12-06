@@ -99,8 +99,10 @@ Not yet implemented: query rewriting for follow-up questions, SSE streaming, out
   properties only — business code depends on `ChatClient` / `EmbeddingModel` abstractions, never on a vendor SDK.
 - **Soft delete only**: hard delete is forbidden everywhere in the application. Business entities carry
   `deleted`, `deletedAt`, `deletedBy`; repositories filter soft-deleted rows by default. Deleting a conversation
-  only hides it from the employee — the audit trail is untouched. (Physical removal of `vector_store` chunks is
-  an open question — see `.claude/context/decisions.md`.)
+  only hides it from the employee — the audit trail is untouched. The one exception is `vector_store`: chunks are an
+  index rebuildable from the documents, not business records, and are physically removed when a document is
+  superseded or removed (decision 2026-12-06). Audit therefore stores the cited chunk text
+  (`chat_message_source.chunk_content`), not only chunk ids.
 - **Single database**: PostgreSQL holds both relational data and embeddings (`pgvector`). No separate vector DB.
 - **Schema management**: `spring.jpa.hibernate.ddl-auto: validate` — Hibernate never creates/alters tables. All DDL
   (including `CREATE EXTENSION vector`, the vector store table and its HNSW index) goes through Liquibase.
@@ -125,8 +127,11 @@ Not yet implemented: query rewriting for follow-up questions, SSE streaming, out
   embedding model (e.g. `bge-m3`). The bot answers in the language of the question.
 - **Embedding model change = re-index**: the vector column dimension is fixed in Liquibase. Changing the embedding
   model requires a new changeset (new dimension) and a full re-ingestion. Store `embeddingModel` in chunk metadata.
-- **Ingestion is idempotent**: documents are identified by `source + externalId`; a content hash
-  (`SHA-256`) decides whether re-embedding is needed. Old chunks of a document are deleted before new ones are added.
+- **Document versions**: a new version is uploaded explicitly (`POST /api/v1/admin/documents/{id}/versions`). In one
+  transaction the new version is indexed, then the old `Document` row is soft-deleted (status `SUPERSEDED`,
+  `previous_version_id` links the versions) and its chunks are removed from `vector_store`. `DELETE .../{id}` does
+  the same with status `REMOVED`. An identical file (same `SHA-256`) as an active document is rejected (409).
+  Planned: automatic identity by `source + externalId` for synced sources (Confluence, SharePoint, DMS).
 - **Streaming**: `/api/v1/chat/stream` returns Server-Sent Events (`Flux<ServerSentEvent<...>>`); sources are sent
   as a final event after the answer tokens.
 - **Distributed locking**: ShedLock prevents duplicate cron execution across instances.

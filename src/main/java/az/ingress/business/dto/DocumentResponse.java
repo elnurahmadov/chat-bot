@@ -17,5 +17,7 @@ public record DocumentResponse(
     int chunkCount,
     String embeddingModel,
     String uploadedBy,
+    int version,
+    UUID previousVersionId,
     Instant createdAt) {
 }

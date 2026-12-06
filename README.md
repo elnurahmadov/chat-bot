@@ -98,9 +98,10 @@ The service starts on `http://localhost:8080/chatbot`. Swagger UI: `http://local
 | `DELETE` | `/api/v1/conversations/{id}`               | Delete a conversation                        |
 | `POST`   | `/api/v1/messages/{id}/feedback`           | Thumbs up/down + optional comment            |
 | `POST`   | `/api/v1/admin/documents`                  | Upload & index a document (`KB_ADMIN` role)  |
-| `GET`    | `/api/v1/admin/documents`                  | List indexed documents                       |
+| `GET`    | `/api/v1/admin/documents`                  | List active documents                        |
+| `POST`   | `/api/v1/admin/documents/{id}/versions`    | Upload a new version (replaces the old one)  |
 | `POST`   | `/api/v1/admin/documents/{id}/reindex`     | Re-index a document                          |
-| `DELETE` | `/api/v1/admin/documents/{id}`             | Remove a document and its chunks             |
+| `DELETE` | `/api/v1/admin/documents/{id}`             | Remove a document (soft delete, chunks leave the index) |
 
 Example:
 

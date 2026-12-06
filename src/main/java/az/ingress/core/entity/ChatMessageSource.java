@@ -30,4 +30,10 @@ public class ChatMessageSource {
 
     @Column(name = "score")
     private Double score;
+
+    /**
+     * Chunk text at answer time (audit): chunks of old or removed documents are deleted from vector_store.
+     */
+    @Column(name = "chunk_content")
+    private String chunkContent;
 }

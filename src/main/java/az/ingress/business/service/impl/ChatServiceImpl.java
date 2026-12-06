@@ -80,7 +80,8 @@ public class ChatServiceImpl implements ChatService {
                 UUID.fromString(d.getId()),
                 toUuid(d.getMetadata().get(ChunkMetadata.DOCUMENT_ID)),
                 (String) d.getMetadata().get(ChunkMetadata.TITLE),
-                d.getScore()))
+                d.getScore(),
+                d.getText()))
             .toList();
     }
 

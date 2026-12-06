@@ -261,6 +261,72 @@
               }
             }
           ]
+        },
+        {
+          "name": "Upload new version of document",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Employee-Username", "value": "{{employeeUsername}}" },
+              { "key": "Accept-Language", "value": "az" }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "file", "type": "file", "src": "sample-vacation-policy.txt", "description": "The new version of the file" },
+                { "key": "title", "value": "", "type": "text", "disabled": true, "description": "Optional, defaults to the old version's title" },
+                { "key": "language", "value": "az", "type": "text", "disabled": true, "description": "Optional, defaults to the old version's language" },
+                { "key": "department", "value": "HR", "type": "text", "disabled": true, "description": "Optional, defaults to the old version's department" },
+                { "key": "accessLevel", "value": "INTERNAL", "type": "text", "disabled": true, "description": "Optional, defaults to the old version's access level" }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/documents/{{documentId}}/versions",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "documents", "{{documentId}}", "versions"]
+            },
+            "description": "Indexes the new file and replaces the old version in answers: the old version is soft-deleted (SUPERSEDED) and its chunks are removed from the index. Unknown or inactive document → 404, identical file → 409."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('New version', () => pm.expect(pm.response.json().previousVersionId).to.eql(pm.collectionVariables.get('documentId')));",
+                  "pm.collectionVariables.set('documentId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remove document",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "X-Employee-Username", "value": "{{employeeUsername}}" },
+              { "key": "Accept-Language", "value": "az" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/documents/{{documentId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "documents", "{{documentId}}"]
+            },
+            "description": "Soft delete: the document row is kept (REMOVED), its chunks are removed from the index. Unknown or inactive document → 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
         }
       ]
     },

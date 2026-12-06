@@ -54,7 +54,10 @@ Expected load: **200–500 users** in Phase 1.
 - **Conversation** — owner (employee username), title, timestamps, soft-delete flag.
 - **ChatMessage** — conversation, role (USER / ASSISTANT), masked content, retrieved chunk ids, model name,
   token usage, latency, timestamps.
-- **Feedback** — message, employee, rating (UP / DOWN), optional comment, timestamp.
+- **Feedback** — message, employee, rating (UP / DOWN), optional comment (PII-masked), timestamp. Implemented:
+  `POST /api/v1/messages/{id}/feedback`, only on assistant answers in the employee's own conversations. One active
+  row per answer (partial unique index); rating again soft-deletes the previous row, so the history is kept.
+  KPI by SQL: `count(*) filter (where rating = 'UP') / count(*)` over active rows (`deleted = false`) per period.
 - **AuditLog** — immutable record of every Q&A (see `security.md`).
 
 ## Business rules

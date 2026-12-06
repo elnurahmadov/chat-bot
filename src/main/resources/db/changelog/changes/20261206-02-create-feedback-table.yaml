@@ -1,0 +1,79 @@
+databaseChangeLog:
+  - changeSet:
+      id: 20261206-02-create-feedback-table
+      author: elnur.ahmadov
+      comment: Thumbs up / down feedback of employees on assistant answers (KPI - positive feedback ratio)
+      changes:
+        - createTable:
+            tableName: feedback
+            remarks: >-
+              Employee feedback on an assistant answer. One active row per answer; changing the rating soft-deletes
+              the previous row and adds a new one, so the history is kept
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  remarks: Primary key (UUID v7)
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_feedback
+              - column:
+                  name: chat_message_id
+                  type: uuid
+                  remarks: Assistant message the feedback is about
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_feedback_chat_message
+                    references: chat_message(id)
+              - column:
+                  name: employee_username
+                  type: varchar(100)
+                  remarks: Username of the employee who gave the feedback (owner of the conversation)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: rating
+                  type: varchar(10)
+                  remarks: UP (helpful) or DOWN (not helpful)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: comment
+                  type: varchar(1000)
+                  remarks: Optional comment of the employee, stored PII-masked
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  remarks: Creation time
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  remarks: Last update time
+                  constraints:
+                    nullable: false
+              - column:
+                  name: deleted
+                  type: boolean
+                  defaultValueBoolean: false
+                  remarks: Soft-delete flag (true for a rating replaced by a newer one; hard delete is not allowed)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: deleted_at
+                  type: timestamptz
+                  remarks: Time of soft delete
+              - column:
+                  name: deleted_by
+                  type: varchar(100)
+                  remarks: Username that soft-deleted the row
+        - sql:
+            comment: At most one active feedback per answer
+            sql: CREATE UNIQUE INDEX ux_feedback_chat_message_active ON feedback (chat_message_id) WHERE deleted = false
+        - createIndex:
+            tableName: feedback
+            indexName: ix_feedback_created_at
+            columns:
+              - column:
+                  name: created_at

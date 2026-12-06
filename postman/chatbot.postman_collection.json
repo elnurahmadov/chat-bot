@@ -592,6 +592,45 @@
       ]
     },
     {
+      "name": "Feedback",
+      "description": "Thumbs up / down on answers. Run a chat request first: it stores the answer id in `messageId`.",
+      "item": [
+        {
+          "name": "Rate answer",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Employee-Username", "value": "{{employeeUsername}}" },
+              { "key": "Accept-Language", "value": "az" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rating\": \"DOWN\",\n  \"comment\": \"Sənəddə 14 təqvim günü yazılıb, cavab səhvdir.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/{{messageId}}/feedback",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "messages", "{{messageId}}", "feedback"]
+            },
+            "description": "rating: UP or DOWN; comment optional (max 1000, personal data is masked). Rating again replaces the previous feedback. Someone else's or unknown message → 404, a question → 400."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Rating stored', () => pm.expect(pm.response.json().rating).to.be.oneOf(['UP', 'DOWN']));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "API Docs",
       "description": "OpenAPI specification (Swagger UI: {{baseUrl}}/swagger-ui.html).",
       "item": [

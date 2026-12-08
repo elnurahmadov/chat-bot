@@ -1,4 +1,4 @@
-package az.ingress.entrypoint.controller.admin;
+package az.ingress.controller.admin;
 
 import az.ingress.business.dto.AdminConversationFilter;
 import az.ingress.business.dto.AdminConversationFilterCountsResponse;

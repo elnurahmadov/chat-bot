@@ -1,4 +1,4 @@
-package az.ingress.entrypoint.controller.operator;
+package az.ingress.controller.operator;
 
 import az.ingress.business.dto.MessageDetailResponse;
 import az.ingress.business.dto.OperatorConversationResponse;

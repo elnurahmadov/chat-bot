@@ -1,4 +1,4 @@
-package az.ingress.entrypoint.controller.chat;
+package az.ingress.controller.chat;
 
 import az.ingress.business.dto.ChatMessageResponse;
 import az.ingress.business.dto.ConversationRatingResponse;

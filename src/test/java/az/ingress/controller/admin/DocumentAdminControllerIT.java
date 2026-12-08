@@ -1,4 +1,4 @@
-package az.ingress.entrypoint.controller.admin;
+package az.ingress.controller.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;

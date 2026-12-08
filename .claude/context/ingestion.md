@@ -45,7 +45,7 @@ upload → Tika/PDF reader → cleaner → TokenTextSplitter (chunk-size, chunk-
                                                           └── admin remove ──> REMOVED (soft delete)
 ```
 
-- A daily ShedLock job (`entrypoint/cron`) moves documents to `ACTIVE` / `EXPIRED` based on the dates and takes
+- A daily ShedLock job (planned) moves documents to `ACTIVE` / `EXPIRED` based on the dates and takes
   expired chunks out of retrieval. **No manual action is needed** when a regulation loses force.
 - Retrieval additionally filters on `status == 'ACTIVE'`, so an expired document is never used even if the job
   has not run yet. (`OPEN`: whether `PENDING` documents with a future `effectiveDate` should be retrievable.)

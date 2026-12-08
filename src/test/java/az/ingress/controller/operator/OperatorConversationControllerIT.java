@@ -1,4 +1,4 @@
-package az.ingress.entrypoint.controller.operator;
+package az.ingress.controller.operator;
 
 import static az.ingress.ChatTestSupport.CUSTOMER_HEADER;
 import static az.ingress.ChatTestSupport.OPERATOR_HEADER;

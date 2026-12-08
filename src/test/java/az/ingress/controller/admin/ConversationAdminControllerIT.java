@@ -1,4 +1,4 @@
-package az.ingress.entrypoint.controller.admin;
+package az.ingress.controller.admin;
 
 import static az.ingress.ChatTestSupport.ADMIN_HEADER;
 import static az.ingress.ChatTestSupport.CUSTOMER_HEADER;

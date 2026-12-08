@@ -7,7 +7,9 @@ import { MessageDetailList } from '../components/MessageDetailList';
 import { usePolling } from '../hooks/usePolling';
 import { t } from '../i18n';
 
-const POLL_MS = 5000;
+// The queue and "my conversations" change rarely; the open conversation is refreshed more often.
+const LISTS_POLL_MS = 15000;
+const MESSAGES_POLL_MS = 5000;
 const MAX_REPLY_LENGTH = 2000;
 
 interface Selection {
@@ -59,8 +61,8 @@ export function OperatorScreen({ username, onLogout }: { username: string; onLog
     }
   }, [api, selected, loadLists]);
 
-  usePolling(loadLists, POLL_MS);
-  usePolling(loadMessages, POLL_MS, selected !== null);
+  usePolling(loadLists, LISTS_POLL_MS);
+  usePolling(loadMessages, MESSAGES_POLL_MS, selected !== null);
 
   const select = (conversation: OperatorConversation, own: boolean) => {
     setNotice(null);

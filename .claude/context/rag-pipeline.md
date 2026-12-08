@@ -2,6 +2,12 @@
 
 ## Flow
 
+> **Current implementation (2026-12-08)** — see `CLAUDE.md` "Request Flow" for the authoritative version:
+> retrieval is filtered to `PUBLIC` documents; no chunks → `QuestionClassifier` (`classify-question-*.st`):
+> `NOT_BANK_RELATED` → fixed refusal, `SMALL_TALK` → fixed polite reply, `BANK_RELATED` → handoff to operators;
+> chunks → LLM answer, or `[[NO_ANSWER]]` → handoff. After the handoff the AI is no longer called in that
+> conversation. The diagram below is the original design.
+
 ```
 question (≤ 500 chars)
   → InputGuard: length, in-flight limit (5), PII masking, prompt-injection heuristics
@@ -13,7 +19,7 @@ question (≤ 500 chars)
       │    ├─ VectorStoreDocumentRetriever
       │    │     topK                = chatbot.rag.top-k
       │    │     similarityThreshold = chatbot.rag.similarity-threshold
-      │    │     filterExpression    = access filter (EmployeeContext) AND status == 'ACTIVE'
+      │    │     filterExpression    = access filter (accessLevel in PUBLIC) AND status == 'ACTIVE'
       │    └─ ContextualQueryAugmenter (allowEmptyContext = false → "no information" answer)
       └─ OutputGuard
   → append disclaimer + sources
@@ -25,8 +31,10 @@ question (≤ 500 chars)
 | Situation                                  | Behaviour                                                                   |
 |--------------------------------------------|-----------------------------------------------------------------------------|
 | Relevant context found                     | Answer from context only, in the question's language, with citations + disclaimer |
-| No / irrelevant context                    | "I don't have information on this — please contact …" (`OPEN`: whom)        |
-| Off-topic question (not about bank matters)| Fixed refusal: "I can only answer questions about the bank's internal matters." |
+| Context does not contain the answer        | LLM replies `[[NO_ANSWER]]` → handoff to operators (SYSTEM notice to the customer) |
+| No context, question about the bank        | Classifier → handoff to operators                                           |
+| No context, not about the bank             | Fixed refusal: "Bu sual bankla əlaqəli olmadığı üçün cavablandıra bilmirəm" |
+| No context, greeting / thanks / goodbye    | Fixed polite reply                                                          |
 | Prompt-injection attempt                   | Refuse; log the event (masked)                                              |
 
 - **Off-topic detection** (`OPEN`: approach). Options: (a) a cheap LLM classification call with a dedicated
@@ -41,9 +49,9 @@ question (≤ 500 chars)
 
 | File                    | Purpose                                                   |
 |-------------------------|-----------------------------------------------------------|
-| `system-prompt.st`      | Role, grounding rules, citation format, language rule, off-topic rule |
-| `rewrite-query.st`      | Rewrite follow-up questions into standalone queries       |
-| `no-context-answer.st`  | Answer when no context is found                           |
+| `system-prompt.st`      | Customer-facing role, grounding rules, `[[NO_ANSWER]]`, language rule, no document titles |
+| `user-prompt.st`        | DOCUMENTS + QUESTION as delimited data, `[[NO_ANSWER]]` rule |
+| `classify-question-system.st` / `-user.st` | Classify a question no document matched (history + message as data) |
 
 Any prompt change → run `./gradlew ragEval`.
 

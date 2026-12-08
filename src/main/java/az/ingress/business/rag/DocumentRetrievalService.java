@@ -1,7 +1,7 @@
 package az.ingress.business.rag;
 
 import az.ingress.core.configuration.ChatbotProperties;
-import az.ingress.core.security.EmployeeContext;
+import az.ingress.core.security.CustomerContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.rag.Query;
@@ -15,7 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Finds the chunks relevant to a question. ALWAYS applies the employee's access filter — never bypass it.
+ * Finds the chunks relevant to a question. ALWAYS applies the customer's access filter — never bypass it.
  */
 @Service
 @RequiredArgsConstructor
@@ -24,22 +24,22 @@ public class DocumentRetrievalService {
     private final VectorStore vectorStore;
     private final ChatbotProperties properties;
 
-    public List<Document> retrieve(EmployeeContext employee, String question) {
+    public List<Document> retrieve(CustomerContext customer, String question) {
         VectorStoreDocumentRetriever retriever = VectorStoreDocumentRetriever.builder()
             .vectorStore(vectorStore)
             .topK(properties.rag().topK())
             .similarityThreshold(properties.rag().similarityThreshold())
-            .filterExpression(accessFilter(employee))
+            .filterExpression(accessFilter(customer))
             .build();
         return retriever.retrieve(new Query(question));
     }
 
     /**
-     * Chunks the employee may read. TEMPORARY: every employee gets the configured default access levels until the
-     * access model is decided (decisions.md O2); then levels / department come from {@link EmployeeContext}.
+     * Chunks customers may read: only documents with the customer access levels ({@code chatbot.access.customer-access-levels},
+     * PUBLIC). Internal documents are never used for customers' answers.
      */
-    Filter.Expression accessFilter(EmployeeContext employee) {
-        List<Object> levels = new ArrayList<>(properties.access().defaultEmployeeAccessLevels());
+    Filter.Expression accessFilter(CustomerContext customer) {
+        List<Object> levels = new ArrayList<>(properties.access().customerAccessLevels());
         return new FilterExpressionBuilder().in(ChunkMetadata.ACCESS_LEVEL, levels).build();
     }
 }

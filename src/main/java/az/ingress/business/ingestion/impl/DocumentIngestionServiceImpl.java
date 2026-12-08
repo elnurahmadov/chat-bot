@@ -12,7 +12,7 @@ import az.ingress.core.exception.DocumentNotFoundException;
 import az.ingress.core.exception.DocumentWithoutTextException;
 import az.ingress.core.exception.DuplicateDocumentException;
 import az.ingress.core.exception.ModelUnavailableException;
-import az.ingress.core.security.EmployeeContext;
+import az.ingress.core.security.AdminContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.reader.tika.TikaDocumentReader;
@@ -97,14 +97,14 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
 
     @Transactional
     @Override
-    public DocumentResponse upload(EmployeeContext admin, UploadCommand command) {
+    public DocumentResponse upload(AdminContext admin, UploadCommand command) {
         Document document = index(admin, command, null);
         return documentMapper.toResponse(document);
     }
 
     @Transactional
     @Override
-    public DocumentResponse uploadNewVersion(EmployeeContext admin, UUID documentId, UploadCommand command) {
+    public DocumentResponse uploadNewVersion(AdminContext admin, UUID documentId, UploadCommand command) {
         Document previous = documentRepository.findById(documentId)
             .orElseThrow(() -> new DocumentNotFoundException(documentId));
         // New chunks are added before the old ones are removed; both happen in this transaction, so answers never see
@@ -117,7 +117,7 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
 
     @Transactional
     @Override
-    public void remove(EmployeeContext admin, UUID documentId) {
+    public void remove(AdminContext admin, UUID documentId) {
         Document document = documentRepository.findById(documentId)
             .orElseThrow(() -> new DocumentNotFoundException(documentId));
         retire(admin, document, DocumentStatus.REMOVED);
@@ -132,7 +132,7 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
     /**
      * Stores a new document row (a new version of {@code previous} if given) and indexes its chunks.
      */
-    private Document index(EmployeeContext admin, UploadCommand command, Document previous) {
+    private Document index(AdminContext admin, UploadCommand command, Document previous) {
         byte[] content = readBytes(command.file());
         if (content.length == 0) {
             throw new DocumentWithoutTextException();
@@ -183,7 +183,7 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
      * Takes a document out of answers: soft-deletes the row and removes its chunks from the index.
      * The chunks are derived data; audit keeps the cited chunk text in {@code chat_message_source}.
      */
-    private void retire(EmployeeContext admin, Document document, DocumentStatus status) {
+    private void retire(AdminContext admin, Document document, DocumentStatus status) {
         vectorStore.delete(new FilterExpressionBuilder()
             .eq(ChunkMetadata.DOCUMENT_ID, document.getId().toString())
             .build());

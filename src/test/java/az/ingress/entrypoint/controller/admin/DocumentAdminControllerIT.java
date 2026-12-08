@@ -1,33 +1,25 @@
 package az.ingress.entrypoint.controller.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import az.ingress.AbstractIntegrationTest;
+import az.ingress.ChatTestSupport;
 import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.ai.chat.messages.AssistantMessage;
-import org.springframework.ai.chat.metadata.ChatResponseMetadata;
-import org.springframework.ai.chat.model.ChatResponse;
-import org.springframework.ai.chat.model.Generation;
-import org.springframework.ai.chat.prompt.ChatOptions;
-import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
@@ -40,7 +32,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class DocumentAdminControllerIT extends AbstractIntegrationTest {
 
     private static final String DOCUMENTS = "/api/v1/admin/documents";
-    private static final String HEADER = "X-Employee-Username";
+    private static final String HEADER = ChatTestSupport.ADMIN_HEADER;
     private static final String ADMIN = "it.doc-admin";
 
     @Autowired
@@ -125,18 +117,37 @@ class DocumentAdminControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void auditKeepsCitedChunkTextAfterDocumentIsRemoved() throws Exception {
-        when(chatModel.getOptions()).thenReturn(ChatOptions.builder().build());
-        when(chatModel.call(any(Prompt.class))).thenReturn(new ChatResponse(
-                List.of(new Generation(new AssistantMessage("Cavab."))),
-                ChatResponseMetadata.builder().model("test-model").build()));
-        String id = upload("Məzuniyyət audit sənədi. " + UUID.randomUUID(), "Audit", null);
+    void sameFileCannotBeUploadedTwice() throws Exception {
+        String text = "Məzuniyyət təkrar fayl. " + UUID.randomUUID();
+        String id = upload(text, "Birinci", null);
+        mockMvc.perform(multipart(DOCUMENTS).file(file(text)).header(HEADER, ADMIN))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("error.document.duplicate"));
+        remove(id);
+    }
 
-        String answer = mockMvc.perform(post("/api/v1/chat").header(HEADER, "it.audit")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"question\":\"Məzuniyyət necə verilir?\"}"))
+    @Test
+    void uploadedDocumentsAreListedWithAccessLevel() throws Exception {
+        String id = ChatTestSupport.upload(mockMvc, "Məzuniyyət siyahı testi. " + UUID.randomUUID(), "Siyahı", "PUBLIC");
+        mockMvc.perform(get(DOCUMENTS).header(HEADER, ADMIN))
                 .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
+                .andExpect(jsonPath("$[?(@.id == '" + id + "')].accessLevel", contains("PUBLIC")));
+        remove(id);
+    }
+
+    @Test
+    void missingAdminHeaderReturns401() throws Exception {
+        mockMvc.perform(get(DOCUMENTS)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(DOCUMENTS).header(ChatTestSupport.CUSTOMER_HEADER, "it.customer")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void auditKeepsCitedChunkTextAfterDocumentIsRemoved() throws Exception {
+        ChatTestSupport.stubModel(chatModel, "Cavab.", "BANK_RELATED");
+        String id = ChatTestSupport.upload(mockMvc, "Məzuniyyət audit sənədi. " + UUID.randomUUID(), "Audit", "PUBLIC");
+        String conversationId = ChatTestSupport.currentConversationId(mockMvc, "it.audit");
+
+        String answer = ChatTestSupport.askOk(mockMvc, "it.audit", conversationId, "Məzuniyyət necə verilir?");
         String messageId = JsonPath.read(answer, "$.messageId");
         remove(id);
 

@@ -17,6 +17,7 @@ import org.hibernate.annotations.SQLRestriction;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 @Getter
 @Setter
@@ -29,15 +30,28 @@ public class ChatMessage extends BaseEntity {
     @JoinColumn(name = "conversation_id", nullable = false, updatable = false)
     private Conversation conversation;
 
+    /**
+     * Read-only copy of the foreign key: queries by conversation use the column directly, without joining
+     * {@link Conversation} and its soft-delete filter (the admin history reads messages of deleted conversations).
+     */
+    @Column(name = "conversation_id", insertable = false, updatable = false)
+    private UUID conversationId;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "role", nullable = false, length = 20)
     private MessageRole role;
 
     /**
-     * Always stored PII-masked.
+     * Customer messages are always stored PII-masked.
      */
     @Column(name = "content", nullable = false, columnDefinition = "text")
     private String content;
+
+    /**
+     * Author of an {@link MessageRole#OPERATOR} message.
+     */
+    @Column(name = "operator_username", length = 100)
+    private String operatorUsername;
 
     @Column(name = "model_name", length = 100)
     private String modelName;

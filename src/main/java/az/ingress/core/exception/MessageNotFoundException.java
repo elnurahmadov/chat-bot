@@ -5,8 +5,8 @@ import org.springframework.http.HttpStatus;
 import java.util.UUID;
 
 /**
- * Thrown both when a message does not exist and when it belongs to another employee's conversation,
- * so that other employees' message ids cannot be probed.
+ * Thrown both when a message does not exist and when it belongs to another customer's conversation,
+ * so that other customers' message ids cannot be probed.
  */
 public class MessageNotFoundException extends ChatbotException {
 

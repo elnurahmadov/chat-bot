@@ -3,7 +3,7 @@ package az.ingress.entrypoint.controller.chat;
 import az.ingress.business.dto.ChatAnswerResponse;
 import az.ingress.business.dto.ChatQuestionRequest;
 import az.ingress.business.service.ChatService;
-import az.ingress.core.security.EmployeeContext;
+import az.ingress.core.security.CustomerContext;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -17,17 +17,19 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/chat")
 @RequiredArgsConstructor
-@Tag(name = "Chat", description = "Ask questions about the bank's internal documents")
+@Tag(name = "Chat", description = "Customers' questions: AI answers or handoff to an operator")
 public class ChatController {
 
     private final ChatService chatService;
 
     @PostMapping
-    @Operation(summary = "Ask a question and get a grounded answer with sources",
-        description = "Without conversationId a new conversation is started. Answer time depends on the model server "
-            + "(can be minutes on CPU). Use Accept-Language (az, ru, en) for fixed texts such as the disclaimer.")
-    public ChatAnswerResponse ask(@Parameter(hidden = true) EmployeeContext employee,
+    @Operation(summary = "Ask a question in the customer's open conversation",
+        description = "The AI answers from the bank's public documents. If it cannot answer a question about the bank, the "
+            + "conversation is handed off to the operators (conversationStatus WAITING_OPERATOR, role SYSTEM notice); after "
+            + "that questions are only stored for the operator (messageId null). Returns 409 when the conversation is closed. "
+            + "Answer time depends on the model server (can be minutes on CPU). Use Accept-Language (az, ru, en) for fixed texts.")
+    public ChatAnswerResponse ask(@Parameter(hidden = true) CustomerContext customer,
                                   @Valid @RequestBody ChatQuestionRequest request) {
-        return chatService.ask(employee, request);
+        return chatService.ask(customer, request);
     }
 }

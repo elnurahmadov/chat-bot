@@ -141,6 +141,30 @@ class ConversationControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void ratedConversationIsShownFor24HoursAfterClosingThenReplacedAutomatically() throws Exception {
+        String id = currentConversationId(mockMvc, "it.conv.rated-old");
+        rate("it.conv.rated-old", id, "{\"stars\":5}").andExpect(status().isCreated());
+
+        // Closed 23 hours ago: still shown with its reason, nothing new is created
+        jdbcTemplate.update("UPDATE conversation SET closed_at = now() - interval '23 hours' WHERE id = ?::uuid", id);
+        mockMvc.perform(post(BASE + "/current").header(CUSTOMER_HEADER, "it.conv.rated-old"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.conversation.id").value(id))
+                .andExpect(jsonPath("$.conversation.status").value("CLOSED"))
+                .andExpect(jsonPath("$.conversation.closeReason").value("RATED"));
+
+        // Closed more than 24 hours ago: opening the chat starts a new conversation at once
+        jdbcTemplate.update("UPDATE conversation SET closed_at = now() - interval '25 hours' WHERE id = ?::uuid", id);
+        mockMvc.perform(post(BASE + "/current").header(CUSTOMER_HEADER, "it.conv.rated-old"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.conversation.id", not(id)))
+                .andExpect(jsonPath("$.conversation.status").value("AI_ACTIVE"))
+                .andExpect(jsonPath("$.messages", hasSize(0)));
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM conversation WHERE employee_username = 'it.conv.rated-old'", Integer.class)).isEqualTo(2);
+    }
+
+    @Test
     void ratingClosesConversation() throws Exception {
         String id = currentConversationId(mockMvc, "it.conv.rate");
 

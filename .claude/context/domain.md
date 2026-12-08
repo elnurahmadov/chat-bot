@@ -4,7 +4,7 @@
 
 **Changed 2026-12-08:** the chatbot serves **bank customers**, not employees. A customer opens the "Chatbot" section at
 the top of the bank application (mobile WebView or site), asks in natural language (Azerbaijani, Russian or English)
-and gets a short answer **grounded in the bank's public documents**. Questions the AI cannot answer go to a bank
+and gets a short answer **grounded in the bank's knowledge base**. Questions the AI cannot answer go to a bank
 operator, who continues the conversation with the customer.
 
 ## Users
@@ -28,7 +28,8 @@ Expected load: **200–500 users** in Phase 1.
 - Handoff to operators when the AI cannot answer; operator screen (queue, own conversations, reply, close).
 - "Cavabım faydalı oldu mu? Bəli / Xeyr" feedback on AI answers; "Bəli" leads to a 1-5 star rating with an optional
   comment, which closes the conversation.
-- Admin screen: documents and chat history.
+- Admin screen: documents and chat history with filters (handed off, questions the AI found no answer to — most
+  asked first, "No" feedback, rating ≤ 2).
 - Admin document management (upload, list, re-index, remove).
 - Automatic removal of expired regulations from retrieval.
 

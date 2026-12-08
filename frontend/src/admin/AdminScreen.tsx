@@ -27,7 +27,9 @@ export function AdminScreen({ username, onLogout }: { username: string; onLogout
           {t.identity.logout}
         </button>
       </header>
-      <div className="workspace__content">{tab === 'documents' ? <DocumentsTab api={api} /> : <HistoryTab api={api} />}</div>
+      <div className="workspace__content">
+        {tab === 'documents' ? <DocumentsTab api={api} /> : <HistoryTab api={api} onAddDocument={() => setTab('documents')} />}
+      </div>
     </div>
   );
 }

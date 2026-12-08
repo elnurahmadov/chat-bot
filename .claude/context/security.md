@@ -31,11 +31,11 @@ Banking context: follow the OWASP Top 10 for LLM Applications and the mandatory 
 
 ## Document-level access control
 
-- Every chunk carries `department` and `accessLevel`. Customers' retrieval always applies the filter
-  `accessLevel in chatbot.access.customer-access-levels` (`PUBLIC`). Internal documents must never reach a customer's
-  answer. Never bypass the filter. Sources (document titles) are not shown to customers, only to operators/admins.
-- Levels: `PUBLIC` (customers) and `INTERNAL` (default on upload, never used for customers). `OPEN`: department-based
-  levels for staff, if ever needed.
+- **Changed 2026-12-08:** the chatbot serves customers only, so the knowledge base holds only documents meant for
+  customers and retrieval searches every active document. Chunks still carry `department` and `accessLevel`, but
+  they are not used for filtering. Admins must therefore never upload internal documents.
+- Sources (document titles) are never returned to customers — not in the answer text (prompt rule), not in the
+  customer API — only to operators and admins.
 
 ## Rate limiting & input limits
 

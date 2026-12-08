@@ -35,6 +35,8 @@ public interface ConversationMapper {
 
     List<OperatorConversationResponse> toOperatorResponses(List<Conversation> conversations);
 
+    @Mapping(target = "ratingStars", ignore = true)
+    @Mapping(target = "ratingComment", ignore = true)
     AdminConversationResponse toAdminResponse(ConversationHistoryView conversation);
 
     @Mapping(target = "conversationId", source = "conversation.id")

@@ -938,13 +938,6 @@
                   "value": "HR",
                   "type": "text",
                   "description": "Optional"
-                },
-                {
-                  "key": "accessLevel",
-                  "value": "PUBLIC",
-                  "type": "text",
-                  "disabled": false,
-                  "description": "PUBLIC: customers get answers from it; INTERNAL (default): not used for customers"
                 }
               ]
             },
@@ -1058,13 +1051,6 @@
                   "type": "text",
                   "disabled": true,
                   "description": "Optional, defaults to the old version's department"
-                },
-                {
-                  "key": "accessLevel",
-                  "value": "INTERNAL",
-                  "type": "text",
-                  "disabled": true,
-                  "description": "Optional, defaults to the old version's access level"
                 }
               ]
             },
@@ -1181,7 +1167,7 @@
                 }
               ]
             },
-            "description": "Newest first, paged (size 1-100). Stores the first id in `historyConversationId`."
+            "description": "Newest first, paged (size 1-100), each with the customer's rating (ratingStars, ratingComment). Stores the first id in `historyConversationId`."
           },
           "event": [
             {
@@ -1198,6 +1184,156 @@
                   "if (body.content.length > 0) {",
                   "    pm.collectionVariables.set('historyConversationId', body.content[0].id);",
                   "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List conversations by filter",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Admin-Username",
+                "value": "{{adminUsername}}"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/conversations?filter=HANDED_OFF&page=0&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "conversations"
+              ],
+              "query": [
+                {
+                  "key": "filter",
+                  "value": "HANDED_OFF",
+                  "description": "HANDED_OFF, NEGATIVE_FEEDBACK or LOW_RATING"
+                },
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "HANDED_OFF: handed off to the operators; NEGATIVE_FEEDBACK: a \"No\" on an AI answer; LOW_RATING: rated 1-2 stars."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Paged list', () => pm.expect(pm.response.json().content).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Filter counts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Admin-Username",
+                "value": "{{adminUsername}}"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/conversations/filter-counts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "conversations",
+                "filter-counts"
+              ]
+            },
+            "description": "Numbers shown next to the history filters."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has the counts', () => pm.expect(pm.response.json()).to.have.all.keys('handedOff', 'unansweredQuestions', 'negativeFeedback', 'lowRating'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unanswered questions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Admin-Username",
+                "value": "{{adminUsername}}"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/conversations/unanswered-questions?page=0&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "conversations",
+                "unanswered-questions"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "Questions the AI found no answer to, most often asked first (timesAsked). Questions not about the bank and greetings are not included."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Paged list', () => pm.expect(pm.response.json().content).to.be.an('array'));"
                 ]
               }
             }
@@ -1231,7 +1367,7 @@
                 "messages"
               ]
             },
-            "description": "Messages with sources (AI answers) and operator names (OPERATOR messages)."
+            "description": "Messages with sources (AI answers), operator names (OPERATOR messages), unansweredByAi (question the AI found no answer to) and negativeFeedback (AI answer marked \"No\")."
           },
           "event": [
             {

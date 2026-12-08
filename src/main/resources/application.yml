@@ -83,9 +83,6 @@ chatbot:
     default-access-level: INTERNAL
     # Stored in document / chunk metadata so re-indexing needs can be detected after a model change
     embedding-model-name: ${spring.ai.ollama.embedding.model}
-  access:
-    # Customers get answers only from documents with these access levels; the admin chooses the level on upload
-    customer-access-levels: PUBLIC
   conversation:
     # A conversation with the AI is closed (expired) this long after it was opened
     ai-session-duration: 24h

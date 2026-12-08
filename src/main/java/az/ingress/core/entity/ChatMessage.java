@@ -65,6 +65,12 @@ public class ChatMessage extends BaseEntity {
     @Column(name = "latency_ms")
     private Long latencyMs;
 
+    /**
+     * Set on the reply stored when the AI found no answer: the id of the customer question it could not answer.
+     */
+    @Column(name = "unanswered_question_id", updatable = false)
+    private UUID unansweredQuestionId;
+
     @ElementCollection
     @CollectionTable(name = "chat_message_source", joinColumns = @JoinColumn(name = "chat_message_id"))
     @OrderColumn(name = "position")

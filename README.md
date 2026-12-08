@@ -2,7 +2,7 @@
 
 AI assistant for bank customers. A customer opens the "Chatbot" section in the bank application (mobile WebView or
 site) and asks questions in Azerbaijani, Russian or English about the bank's products, services and procedures — the
-bot answers from the bank's own **public** documents. Questions the AI cannot answer are handed off to bank
+bot answers from the bank's own documents (the knowledge base). Questions the AI cannot answer are handed off to bank
 **operators**; **admins** manage the documents and review the chat history.
 
 > Knowledge Q&A only. No customer data, no access to core banking, no actions.
@@ -15,9 +15,9 @@ The service uses **Retrieval-Augmented Generation (RAG)**:
 
 1. **Ingestion** — documents (PDF, DOCX, HTML, Confluence/SharePoint pages) are parsed, split into chunks,
    converted to embeddings and stored in PostgreSQL (`pgvector`) together with metadata
-   (department, access level, language, version).
-2. **Retrieval** — when a customer asks a question, the most relevant chunks are found by vector similarity,
-   filtered to the `PUBLIC` documents (internal documents are never used for customers).
+   (department, language, version).
+2. **Retrieval** — when a customer asks a question, the most relevant chunks of the active documents are found by
+   vector similarity.
 3. **Generation** — the LLM receives the question + retrieved chunks + conversation history and writes an answer
    using *only* that context. If the documents do not contain the answer, the LLM returns a marker and the
    conversation is handed off to an operator. If no document matches at all, a short LLM call classifies the
@@ -114,12 +114,14 @@ Until authentication is integrated the caller is identified by temporary headers
 | `POST`   | `/api/v1/operator/conversations/{id}/release`      | operator | Put back into the queue                             |
 | `POST`   | `/api/v1/operator/conversations/{id}/messages`     | operator | Reply to the customer                               |
 | `POST`   | `/api/v1/operator/conversations/{id}/close`        | operator | Close the conversation                              |
-| `POST`   | `/api/v1/admin/documents`                          | admin    | Upload & index a document (`accessLevel` PUBLIC for customers) |
+| `POST`   | `/api/v1/admin/documents`                          | admin    | Upload & index a document                           |
 | `GET`    | `/api/v1/admin/documents`                          | admin    | List active documents                               |
 | `POST`   | `/api/v1/admin/documents/{id}/versions`            | admin    | Upload a new version (replaces the old one)         |
 | `DELETE` | `/api/v1/admin/documents/{id}`                     | admin    | Remove a document (soft delete, chunks leave the index) |
-| `GET`    | `/api/v1/admin/conversations`                      | admin    | Chat history, paged (deleted conversations included) |
-| `GET`    | `/api/v1/admin/conversations/{id}/messages`        | admin    | Messages with sources and operator names            |
+| `GET`    | `/api/v1/admin/conversations`                      | admin    | Chat history, paged (deleted conversations included); `filter=HANDED_OFF\|NEGATIVE_FEEDBACK\|LOW_RATING` |
+| `GET`    | `/api/v1/admin/conversations/filter-counts`        | admin    | Numbers shown next to the history filters           |
+| `GET`    | `/api/v1/admin/conversations/unanswered-questions` | admin    | Questions the AI found no answer to, most asked first |
+| `GET`    | `/api/v1/admin/conversations/{id}/messages`        | admin    | Messages with sources, operator names and filter marks |
 
 Interactive API docs (generated from the controllers): `http://localhost:8080/chatbot/swagger-ui.html`.
 A Postman collection with every endpoint is in `postman/chatbot.postman_collection.json`.
@@ -158,7 +160,8 @@ and use clear headings — chunks keep their section title as context.
 ## Security
 
 - Identity: temporary headers (`HeaderIdentityResolver`) until real authentication (JWT) is integrated.
-- Customers' retrieval is filtered to `PUBLIC` documents; internal documents are never used in their answers.
+- The knowledge base is for customers: every active document may be used in answers, but document titles and
+  sources are never returned to customers (only to operators and admins).
 - PII (FIN, card numbers, IBAN, phone, email) is masked before reaching the model or logs.
 - Models run inside the bank's perimeter — no data is sent to public AI services.
 - All questions and answers are audited; retention is configurable.

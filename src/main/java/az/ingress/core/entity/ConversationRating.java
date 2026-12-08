@@ -10,6 +10,8 @@ import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.SQLRestriction;
 
+import java.util.UUID;
+
 /**
  * The customer's 1-5 star rating of a conversation with the AI. Rating closes the conversation, so there is one
  * rating per conversation.
@@ -24,6 +26,13 @@ public class ConversationRating extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "conversation_id", nullable = false, updatable = false)
     private Conversation conversation;
+
+    /**
+     * Read-only copy of the foreign key: the admin history queries ratings without joining {@link Conversation} and its
+     * soft-delete filter.
+     */
+    @Column(name = "conversation_id", insertable = false, updatable = false)
+    private UUID conversationId;
 
     @Column(name = "customer_id", nullable = false, updatable = false, length = 100)
     private String customerId;

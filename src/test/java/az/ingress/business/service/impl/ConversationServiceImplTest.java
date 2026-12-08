@@ -86,6 +86,7 @@ class ConversationServiceImplTest {
         Conversation conversation = conversation(ConversationStatus.WAITING_OPERATOR, NOW.minus(Duration.ofDays(3)));
         when(conversationRepository.findWithLockByIdAndEmployeeUsername(conversation.getId(), "cust.one"))
                 .thenReturn(Optional.of(conversation));
+        when(chatMessageRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         ChatTurn turn = service.startTurn(CUSTOMER, conversation.getId(), "Cavab gözləyirəm");
 

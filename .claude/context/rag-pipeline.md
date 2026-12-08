@@ -3,7 +3,7 @@
 ## Flow
 
 > **Current implementation (2026-12-08)** — see `CLAUDE.md` "Request Flow" for the authoritative version:
-> retrieval is filtered to `PUBLIC` documents; no chunks → `QuestionClassifier` (`classify-question-*.st`):
+> retrieval searches every active document (no access-level filter); no chunks → `QuestionClassifier` (`classify-question-*.st`):
 > `NOT_BANK_RELATED` → fixed refusal, `SMALL_TALK` → fixed polite reply, `BANK_RELATED` → handoff to operators;
 > chunks → LLM answer, or `[[NO_ANSWER]]` → handoff. After the handoff the AI is no longer called in that
 > conversation. The diagram below is the original design.
@@ -19,7 +19,7 @@ question (≤ 500 chars)
       │    ├─ VectorStoreDocumentRetriever
       │    │     topK                = chatbot.rag.top-k
       │    │     similarityThreshold = chatbot.rag.similarity-threshold
-      │    │     filterExpression    = access filter (accessLevel in PUBLIC) AND status == 'ACTIVE'
+      │    │     filterExpression    = none (only active documents have chunks)
       │    └─ ContextualQueryAugmenter (allowEmptyContext = false → "no information" answer)
       └─ OutputGuard
   → append disclaimer + sources

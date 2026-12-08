@@ -19,5 +19,14 @@ public record AdminConversationResponse(
     Instant handedOffAt,
     Instant closedAt,
     @Schema(description = "Soft-deleted (hidden from the customer, kept for history)")
-    boolean deleted) {
+    boolean deleted,
+    @Schema(description = "The customer's 1-5 star rating, if the conversation was rated")
+    Short ratingStars,
+    @Schema(description = "The customer's comment to the rating (PII-masked)")
+    String ratingComment) {
+
+    public AdminConversationResponse withRating(Short stars, String comment) {
+        return new AdminConversationResponse(id, customerId, title, status, closeReason, operatorUsername, createdAt,
+            handedOffAt, closedAt, deleted, stars, comment);
+    }
 }

@@ -113,16 +113,16 @@ public class ChatServiceImpl implements ChatService {
             }
 
             long start = System.nanoTime();
-            List<Document> documents = retrieve(customer, maskedQuestion);
+            List<Document> documents = retrieve(maskedQuestion);
             return documents.isEmpty()
                 ? replyWithoutDocuments(turn, maskedQuestion, start)
                 : replyFromDocuments(turn, maskedQuestion, documents, start);
         }
     }
 
-    private List<Document> retrieve(CustomerContext customer, String question) {
+    private List<Document> retrieve(String question) {
         try {
-            return retrievalService.retrieve(customer, question);
+            return retrievalService.retrieve(question);
         } catch (RuntimeException ex) {
             log.error("Retrieval failed", ex);
             throw new ModelUnavailableException(ex);
@@ -130,8 +130,8 @@ public class ChatServiceImpl implements ChatService {
     }
 
     /**
-     * Nothing relevant in the documents customers may read: the question is classified, only questions about the bank
-     * go to the operators.
+     * Nothing relevant in the knowledge base: the question is classified, only questions about the bank go to the
+     * operators.
      */
     private ChatAnswerResponse replyWithoutDocuments(ChatTurn turn, String question, long start) {
         QuestionClassifier.Classification classification;
@@ -196,12 +196,13 @@ public class ChatServiceImpl implements ChatService {
      * The AI cannot answer: the conversation goes to the operators. If it was closed while the AI was working, the
      * outcome is still stored as the regular "no information" answer.
      */
-    private ChatAnswerResponse handOff(ChatTurn turn, AnswerRecord notice) {
+    private ChatAnswerResponse handOff(ChatTurn turn, AnswerRecord reply) {
+        AnswerRecord notice = reply.unanswered(turn.questionId());
         return conversationService.handOff(turn.conversationId(), notice)
             .map(saved -> new ChatAnswerResponse(turn.conversationId(), saved.getConversation().getStatus(), saved.getId(),
                 MessageRole.SYSTEM, notice.content(), null))
             .orElseGet(() -> saveAnswer(turn, new AnswerRecord(message("chat.no-information"), notice.modelName(),
-                notice.promptTokens(), notice.completionTokens(), notice.latencyMs(), notice.sources())));
+                notice.promptTokens(), notice.completionTokens(), notice.latencyMs(), notice.sources(), notice.unansweredQuestionId())));
     }
 
     private String message(String key) {

@@ -5,13 +5,11 @@ import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
 import java.time.Duration;
-import java.util.List;
 
 /**
  * Custom application properties, prefix {@code chatbot}.
@@ -23,7 +21,6 @@ public record ChatbotProperties(
     @Valid @NotNull Chat chat,
     @Valid @NotNull Guardrail guardrail,
     @Valid @NotNull Ingestion ingestion,
-    @Valid @NotNull Access access,
     @Valid @NotNull Conversation conversation) {
 
     /**
@@ -54,12 +51,6 @@ public record ChatbotProperties(
      */
     public record Ingestion(@Min(50) int chunkSize, @Min(0) int chunkOverlap, @NotBlank String defaultAccessLevel,
                             @NotBlank String embeddingModelName) {
-    }
-
-    /**
-     * @param customerAccessLevels access levels of the documents customers get answers from (PUBLIC)
-     */
-    public record Access(@NotEmpty List<String> customerAccessLevels) {
     }
 
     /**

@@ -7,7 +7,6 @@ import { t } from '../i18n';
 
 type AdminApi = ReturnType<typeof adminApi>;
 
-const ACCESS_LEVELS = ['PUBLIC', 'INTERNAL'];
 const LANGUAGES = ['az', 'ru', 'en'];
 
 /**
@@ -75,7 +74,7 @@ export function DocumentsTab({ api }: { api: AdminApi }) {
     <div className="stack">
       {message && <div className={message.error ? 'notice notice--error' : 'notice notice--success'}>{message.text}</div>}
 
-      <DocumentForm title={t.admin.upload} submitText={t.admin.upload} requireAccessLevel onSubmit={upload} />
+      <DocumentForm title={t.admin.upload} submitText={t.admin.upload} isNew onSubmit={upload} />
 
       {versionFor && (
         <DocumentForm
@@ -95,13 +94,10 @@ export function DocumentsTab({ api }: { api: AdminApi }) {
             <thead>
               <tr>
                 <th>{t.admin.docTitle}</th>
-                <th>{t.admin.version}</th>
-                <th>{t.admin.accessLevel}</th>
                 <th>{t.admin.language}</th>
                 <th>{t.admin.department}</th>
-                <th>{t.admin.chunks}</th>
                 <th>{t.admin.uploadedBy}</th>
-                <th>{t.admin.uploadedAt}</th>
+                <th>{t.admin.lastUpdated}</th>
                 <th>{t.admin.actions}</th>
               </tr>
             </thead>
@@ -112,13 +108,8 @@ export function DocumentsTab({ api }: { api: AdminApi }) {
                     {d.title}
                     <div className="muted">{d.fileName}</div>
                   </td>
-                  <td>{d.version}</td>
-                  <td>
-                    <span className={d.accessLevel === 'PUBLIC' ? 'badge badge--public' : 'badge'}>{d.accessLevel}</span>
-                  </td>
                   <td>{d.language}</td>
                   <td>{d.department}</td>
-                  <td>{d.chunkCount}</td>
                   <td>{d.uploadedBy}</td>
                   <td>{formatTime(d.createdAt)}</td>
                   <td className="table__actions">
@@ -143,7 +134,8 @@ interface FormProps {
   title: string;
   submitText: string;
   note?: string;
-  requireAccessLevel?: boolean;
+  /** A new document (not a new version): the language is preselected. */
+  isNew?: boolean;
   onSubmit: (file: File, fields: DocumentFields) => Promise<boolean>;
   onCancel?: () => void;
 }
@@ -151,12 +143,11 @@ interface FormProps {
 /**
  * Upload form. For a new version empty fields are taken over from the old version by the backend.
  */
-function DocumentForm({ title, submitText, note, requireAccessLevel, onSubmit, onCancel }: FormProps) {
+function DocumentForm({ title, submitText, note, isNew, onSubmit, onCancel }: FormProps) {
   const [file, setFile] = useState<File | null>(null);
   const [docTitle, setDocTitle] = useState('');
   const [department, setDepartment] = useState('');
-  const [accessLevel, setAccessLevel] = useState(requireAccessLevel ? 'PUBLIC' : '');
-  const [language, setLanguage] = useState(requireAccessLevel ? 'az' : '');
+  const [language, setLanguage] = useState(isNew ? 'az' : '');
   const [sending, setSending] = useState(false);
   const [formKey, setFormKey] = useState(0);
 
@@ -166,7 +157,7 @@ function DocumentForm({ title, submitText, note, requireAccessLevel, onSubmit, o
       return;
     }
     setSending(true);
-    const ok = await onSubmit(file, { title: docTitle.trim(), department: department.trim(), accessLevel, language });
+    const ok = await onSubmit(file, { title: docTitle.trim(), department: department.trim(), language });
     setSending(false);
     if (ok) {
       setFile(null);
@@ -194,20 +185,9 @@ function DocumentForm({ title, submitText, note, requireAccessLevel, onSubmit, o
           <input value={department} onChange={(e) => setDepartment(e.target.value)} maxLength={100} />
         </label>
         <label>
-          {t.admin.accessLevel}
-          <select value={accessLevel} onChange={(e) => setAccessLevel(e.target.value)}>
-            {!requireAccessLevel && <option value="">—</option>}
-            {ACCESS_LEVELS.map((level) => (
-              <option key={level} value={level}>
-                {t.admin.accessLevels[level]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
           {t.admin.language}
           <select value={language} onChange={(e) => setLanguage(e.target.value)}>
-            {!requireAccessLevel && <option value="">—</option>}
+            {!isNew && <option value="">—</option>}
             {LANGUAGES.map((l) => (
               <option key={l} value={l}>
                 {l}

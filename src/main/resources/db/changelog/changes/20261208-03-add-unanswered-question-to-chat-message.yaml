@@ -1,0 +1,35 @@
+databaseChangeLog:
+  - changeSet:
+      id: 20261208-03-add-unanswered-question-to-chat-message
+      author: elnur.ahmadov
+      comment: Links the reply stored when the AI found no answer to the customer question it could not answer
+      changes:
+        - addColumn:
+            tableName: chat_message
+            columns:
+              - column:
+                  name: unanswered_question_id
+                  type: uuid
+                  remarks: >-
+                    Set on the reply stored when the AI found no answer (SYSTEM handoff notice, or the "no information"
+                    answer when the conversation was closed meanwhile): the USER question the AI could not answer.
+                    Questions not about the bank and greetings are not included
+                  constraints:
+                    nullable: true
+                    foreignKeyName: fk_chat_message_unanswered_question
+                    references: chat_message(id)
+        - createIndex:
+            tableName: chat_message
+            indexName: ix_chat_message_unanswered_question_id
+            columns:
+              - column:
+                  name: unanswered_question_id
+        - sql:
+            comment: Existing handoff notices point to the last customer question stored before them
+            sql: >-
+              UPDATE chat_message notice SET unanswered_question_id = (
+                SELECT question.id FROM chat_message question
+                WHERE question.conversation_id = notice.conversation_id AND question.role = 'USER'
+                  AND question.created_at <= notice.created_at
+                ORDER BY question.created_at DESC LIMIT 1)
+              WHERE notice.role = 'SYSTEM'

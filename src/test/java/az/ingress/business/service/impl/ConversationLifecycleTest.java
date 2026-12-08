@@ -10,7 +10,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class ConversationLifecycleTest {
@@ -26,7 +25,6 @@ class ConversationLifecycleTest {
                 new ChatbotProperties.Chat(6),
                 new ChatbotProperties.Guardrail(500, 5),
                 new ChatbotProperties.Ingestion(500, 50, "INTERNAL", "bge-m3"),
-                new ChatbotProperties.Access(List.of("PUBLIC")),
                 new ChatbotProperties.Conversation(DAY, DAY, DAY));
     }
 

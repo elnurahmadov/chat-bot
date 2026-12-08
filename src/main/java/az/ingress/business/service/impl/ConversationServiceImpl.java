@@ -148,9 +148,9 @@ public class ConversationServiceImpl implements ConversationService {
         question.setConversation(conversation);
         question.setRole(MessageRole.USER);
         question.setContent(maskedQuestion);
-        chatMessageRepository.save(question);
+        question = chatMessageRepository.save(question);
 
-        return new ChatTurn(conversation.getId(), conversation.getStatus(), history);
+        return new ChatTurn(conversation.getId(), question.getId(), conversation.getStatus(), history);
     }
 
     @Transactional
@@ -187,6 +187,7 @@ public class ConversationServiceImpl implements ConversationService {
         message.setCompletionTokens(answer.completionTokens());
         message.setLatencyMs(answer.latencyMs());
         message.setSources(new ArrayList<>(answer.sources()));
+        message.setUnansweredQuestionId(answer.unansweredQuestionId());
         return message;
     }
 

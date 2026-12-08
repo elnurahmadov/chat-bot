@@ -1,7 +1,10 @@
 package az.ingress.entrypoint.controller.admin;
 
+import az.ingress.business.dto.AdminConversationFilter;
+import az.ingress.business.dto.AdminConversationFilterCountsResponse;
 import az.ingress.business.dto.AdminConversationResponse;
-import az.ingress.business.dto.MessageDetailResponse;
+import az.ingress.business.dto.AdminMessageResponse;
+import az.ingress.business.dto.UnansweredQuestionResponse;
 import az.ingress.business.service.AdminConversationService;
 import az.ingress.core.security.AdminContext;
 import io.swagger.v3.oas.annotations.Operation;
@@ -33,18 +36,36 @@ public class ConversationAdminController {
     private final AdminConversationService adminService;
 
     @GetMapping
-    @Operation(summary = "All conversations, newest first (soft-deleted ones included)")
+    @Operation(summary = "Conversations, newest first (soft-deleted ones included), optionally filtered")
     public PagedModel<AdminConversationResponse> list(@Parameter(hidden = true) AdminContext admin,
+                                                      @Parameter(description = "HANDED_OFF, NEGATIVE_FEEDBACK or LOW_RATING; all when omitted")
+                                                      @RequestParam(required = false) AdminConversationFilter filter,
                                                       @Parameter(description = "Page number, from 0")
                                                       @RequestParam(defaultValue = "0") @Min(0) int page,
                                                       @Parameter(description = "Page size, 1-100")
                                                       @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return new PagedModel<>(adminService.list(admin, PageRequest.of(page, size)));
+        return new PagedModel<>(adminService.list(admin, filter, PageRequest.of(page, size)));
+    }
+
+    @GetMapping("/filter-counts")
+    @Operation(summary = "Numbers shown next to the chat history filters")
+    public AdminConversationFilterCountsResponse filterCounts(@Parameter(hidden = true) AdminContext admin) {
+        return adminService.filterCounts(admin);
+    }
+
+    @GetMapping("/unanswered-questions")
+    @Operation(summary = "Questions the AI found no answer to, most often asked first")
+    public PagedModel<UnansweredQuestionResponse> unansweredQuestions(@Parameter(hidden = true) AdminContext admin,
+                                                                     @Parameter(description = "Page number, from 0")
+                                                                     @RequestParam(defaultValue = "0") @Min(0) int page,
+                                                                     @Parameter(description = "Page size, 1-100")
+                                                                     @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return new PagedModel<>(adminService.unansweredQuestions(admin, PageRequest.of(page, size)));
     }
 
     @GetMapping("/{id}/messages")
-    @Operation(summary = "Messages of a conversation, oldest first, with sources and operator names")
-    public List<MessageDetailResponse> getMessages(@Parameter(hidden = true) AdminContext admin, @PathVariable UUID id) {
+    @Operation(summary = "Messages of a conversation, oldest first, with sources, operator names and filter marks")
+    public List<AdminMessageResponse> getMessages(@Parameter(hidden = true) AdminContext admin, @PathVariable UUID id) {
         return adminService.getMessages(admin, id);
     }
 }

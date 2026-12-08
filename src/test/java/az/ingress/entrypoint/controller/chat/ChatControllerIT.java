@@ -14,7 +14,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
-import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
@@ -121,16 +120,21 @@ class ChatControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void internalDocumentIsNeverUsedForCustomers() throws Exception {
-        String internalId = upload(mockMvc, "Daxili: əməkdaşlar üçün xüsusi məzuniyyət qaydası. " + UUID.randomUUID(), "Daxili qayda",
-                "INTERNAL");
+    void documentsOfEveryAccessLevelAreUsedForCustomers() throws Exception {
+        // The access level is still stored, but customers get answers from every active document
+        String internalId = upload(mockMvc, "Bankda ipoteka krediti 20 ilədək verilir. " + UUID.randomUUID(), "İpoteka", "INTERNAL");
+        String defaultId = upload(mockMvc, "Bankda ipoteka üçün ilkin ödəniş 15%-dir. " + UUID.randomUUID(), "İpoteka şərtləri", null);
         String conversationId = currentConversationId(mockMvc, "it.chat.access");
 
-        askOk(mockMvc, "it.chat.access", conversationId, "Xüsusi məzuniyyət qaydası nədir?");
+        ask(mockMvc, "it.chat.access", conversationId, "Bankda ipoteka krediti neçə ilə verilir?")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("ASSISTANT"))
+                .andExpect(jsonPath("$.answer").value(LLM_ANSWER));
 
         mockMvc.perform(get("/api/v1/admin/conversations/{id}/messages", conversationId).header(ADMIN_HEADER, "it.admin"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[*].sources[*].documentId", not(hasItem(internalId))));
+                .andExpect(jsonPath("$[1].sources[*].documentId", hasItem(internalId)))
+                .andExpect(jsonPath("$[1].sources[*].documentId", hasItem(defaultId)));
     }
 
     @Test

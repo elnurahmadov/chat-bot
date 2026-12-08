@@ -12,8 +12,8 @@ Expected volume: 100–500 documents. Formats: PDF (text-based — no scanned PD
 | Field           | Required | Notes                                                       |
 |-----------------|----------|-------------------------------------------------------------|
 | `title`         | yes      |                                                             |
-| `department`    | yes      | Used by the access filter                                   |
-| `accessLevel`   | yes      | `PUBLIC` = used for customers' answers; `INTERNAL` (default) = never used for customers |
+| `department`    | yes      | Stored, not used for filtering                              |
+| `accessLevel`   | yes      | Stored, not used (decision 30: every active document is used for customers; not shown in the admin screen) |
 | `language`      | yes      | `az`, `ru`, `en`                                            |
 | `version`       | yes      |                                                             |
 | `effectiveDate` | yes      | Document is not used before this date                       |

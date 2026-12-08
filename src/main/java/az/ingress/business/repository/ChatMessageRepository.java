@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -30,4 +31,20 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, UUID> 
         where m.id = :id and c.employeeUsername = :customerId and c.deleted = false
         """)
     Optional<ChatMessage> findOwn(@Param("id") UUID id, @Param("customerId") String customerId);
+
+    /**
+     * Every customer question the AI found no answer to (one row per time it was asked), deleted conversations included.
+     */
+    @Query("""
+        select q.content as content, q.createdAt as createdAt
+        from ChatMessage reply join ChatMessage q on q.id = reply.unansweredQuestionId
+        """)
+    List<UnansweredQuestion> findUnansweredQuestions();
+
+    interface UnansweredQuestion {
+
+        String getContent();
+
+        Instant getCreatedAt();
+    }
 }

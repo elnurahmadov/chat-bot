@@ -72,6 +72,29 @@ export interface AdminConversation {
   handedOffAt: string | null;
   closedAt: string | null;
   deleted: boolean;
+  ratingStars: number | null;
+  ratingComment: string | null;
+}
+
+export type AdminConversationFilter = 'HANDED_OFF' | 'NEGATIVE_FEEDBACK' | 'LOW_RATING';
+
+export interface AdminFilterCounts {
+  handedOff: number;
+  unansweredQuestions: number;
+  negativeFeedback: number;
+  lowRating: number;
+}
+
+export interface UnansweredQuestion {
+  question: string;
+  timesAsked: number;
+  lastAskedAt: string;
+}
+
+/** A message in the admin chat history, with the marks used by the history filters. */
+export interface AdminMessage extends MessageDetail {
+  unansweredByAi: boolean;
+  negativeFeedback: boolean;
 }
 
 export interface Page<T> {

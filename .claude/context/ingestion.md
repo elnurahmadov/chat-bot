@@ -13,7 +13,7 @@ Expected volume: 100–500 documents. Formats: PDF (text-based — no scanned PD
 |-----------------|----------|-------------------------------------------------------------|
 | `title`         | yes      |                                                             |
 | `department`    | yes      | Used by the access filter                                   |
-| `accessLevel`   | yes      | Used by the access filter (`OPEN`: allowed values)          |
+| `accessLevel`   | yes      | `PUBLIC` = used for customers' answers; `INTERNAL` (default) = never used for customers |
 | `language`      | yes      | `az`, `ru`, `en`                                            |
 | `version`       | yes      |                                                             |
 | `effectiveDate` | yes      | Document is not used before this date                       |

@@ -2,11 +2,11 @@ package az.ingress.business.service.impl;
 
 import az.ingress.business.dto.ChatAnswerResponse;
 import az.ingress.business.dto.ChatQuestionRequest;
-import az.ingress.business.dto.SourceResponse;
 import az.ingress.business.guardrail.InFlightQuestionLimiter;
 import az.ingress.business.guardrail.PiiMasker;
 import az.ingress.business.rag.ChunkMetadata;
 import az.ingress.business.rag.DocumentRetrievalService;
+import az.ingress.business.rag.QuestionClassifier;
 import az.ingress.business.service.AnswerRecord;
 import az.ingress.business.service.ChatService;
 import az.ingress.business.service.ChatTurn;
@@ -18,7 +18,7 @@ import az.ingress.core.entity.MessageRole;
 import az.ingress.core.exception.ModelUnavailableException;
 import az.ingress.core.exception.QuestionTooLongException;
 import az.ingress.core.prompt.PromptTemplates;
-import az.ingress.core.security.EmployeeContext;
+import az.ingress.core.security.CustomerContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
@@ -39,9 +39,9 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /**
- * One question → one grounded answer:
- * length check → in-flight limit → PII masking → store question → retrieve (access-filtered) →
- * LLM (only if relevant chunks were found) → store answer with source and audit data.
+ * One question → AI answer, fixed reply or handoff to the operators:
+ * length check → in-flight limit → PII masking → store question → (handed off: stop) → retrieve (access-filtered) →
+ * no chunks: classify → chunks: LLM (its "no answer" marker hands off) → store reply with source and audit data.
  * Deliberately not transactional: the LLM call can take minutes and must not hold a DB connection.
  */
 @Slf4j
@@ -53,6 +53,7 @@ public class ChatServiceImpl implements ChatService {
     private final PromptTemplates prompts;
     private final ConversationService conversationService;
     private final DocumentRetrievalService retrievalService;
+    private final QuestionClassifier questionClassifier;
     private final PiiMasker piiMasker;
     private final InFlightQuestionLimiter inFlightLimiter;
     private final ChatbotProperties properties;
@@ -65,7 +66,7 @@ public class ChatServiceImpl implements ChatService {
     }
 
     /**
-     * Numbered chunks with their document title, so the model can cite the source.
+     * Numbered chunks with their document title.
      */
     private static String formatDocuments(List<Document> documents) {
         return IntStream.range(0, documents.size())
@@ -94,36 +95,34 @@ public class ChatServiceImpl implements ChatService {
     }
 
     @Override
-    public ChatAnswerResponse ask(EmployeeContext employee, ChatQuestionRequest request) {
+    public ChatAnswerResponse ask(CustomerContext customer, ChatQuestionRequest request) {
         String question = request.question().strip();
         int maxLength = properties.guardrail().maxQuestionLength();
         if (question.length() > maxLength) {
             throw new QuestionTooLongException(maxLength);
         }
 
-        try (InFlightQuestionLimiter.Permit ignored = inFlightLimiter.acquire(employee.username())) {
+        try (InFlightQuestionLimiter.Permit ignored = inFlightLimiter.acquire(customer.customerId())) {
             String maskedQuestion = piiMasker.mask(question);
-            ChatTurn turn = conversationService.startTurn(employee, request.conversationId(), maskedQuestion);
+            ChatTurn turn = conversationService.startTurn(customer, request.conversationId(), maskedQuestion);
             log.debug("Masked question in conversation {}: {}", turn.conversationId(), maskedQuestion);
 
-            long start = System.nanoTime();
-            List<Document> documents = retrieve(employee, maskedQuestion);
-            AnswerRecord answer = documents.isEmpty()
-                ? noInformationAnswer(start)
-                : generateAnswer(turn, maskedQuestion, documents, start);
+            if (turn.answeredByOperator()) {
+                log.info("Question stored for the operator: conversation={}, status={}", turn.conversationId(), turn.status());
+                return new ChatAnswerResponse(turn.conversationId(), turn.status(), null, null, null, null);
+            }
 
-            ChatMessage saved = conversationService.saveAnswer(turn.conversationId(), answer);
-            log.info("Chat answer saved: conversation={}, message={}, model={}, promptTokens={}, completionTokens={}, {} ms",
-                turn.conversationId(), saved.getId(), answer.modelName(), answer.promptTokens(), answer.completionTokens(),
-                answer.latencyMs());
-            return new ChatAnswerResponse(turn.conversationId(), saved.getId(), answer.content(),
-                SourceResponse.distinctByDocument(answer.sources()), message("chat.disclaimer"));
+            long start = System.nanoTime();
+            List<Document> documents = retrieve(customer, maskedQuestion);
+            return documents.isEmpty()
+                ? replyWithoutDocuments(turn, maskedQuestion, start)
+                : replyFromDocuments(turn, maskedQuestion, documents, start);
         }
     }
 
-    private List<Document> retrieve(EmployeeContext employee, String question) {
+    private List<Document> retrieve(CustomerContext customer, String question) {
         try {
-            return retrievalService.retrieve(employee, question);
+            return retrievalService.retrieve(customer, question);
         } catch (RuntimeException ex) {
             log.error("Retrieval failed", ex);
             throw new ModelUnavailableException(ex);
@@ -131,14 +130,28 @@ public class ChatServiceImpl implements ChatService {
     }
 
     /**
-     * Nothing relevant (or nothing the employee may read): fixed answer, no LLM call, no hallucination risk.
+     * Nothing relevant in the documents customers may read: the question is classified, only questions about the bank
+     * go to the operators.
      */
-    private AnswerRecord noInformationAnswer(long start) {
-        return new AnswerRecord(message("chat.no-information"), null, null
-            , null, elapsedMs(start), List.of());
+    private ChatAnswerResponse replyWithoutDocuments(ChatTurn turn, String question, long start) {
+        QuestionClassifier.Classification classification;
+        try {
+            classification = questionClassifier.classify(turn.history(), question);
+        } catch (RuntimeException ex) {
+            log.error("Question classification failed", ex);
+            throw new ModelUnavailableException(ex);
+        }
+        String fixedReplyKey = switch (classification.category()) {
+            case NOT_BANK_RELATED -> "chat.not-bank-related";
+            case SMALL_TALK -> "chat.small-talk";
+            case BANK_RELATED -> null;
+        };
+        AnswerRecord record = new AnswerRecord(fixedReplyKey == null ? message("chat.handed-off") : message(fixedReplyKey),
+            classification.modelName(), classification.promptTokens(), classification.completionTokens(), elapsedMs(start), List.of());
+        return fixedReplyKey == null ? handOff(turn, record) : saveAnswer(turn, record);
     }
 
-    private AnswerRecord generateAnswer(ChatTurn turn, String question, List<Document> documents, long start) {
+    private ChatAnswerResponse replyFromDocuments(ChatTurn turn, String question, List<Document> documents, long start) {
         log.info("Calling LLM: conversation={}, chunks={}, history={} (can take minutes on CPU-only model servers)",
             turn.conversationId(), documents.size(), turn.history().size());
         ChatResponse response;
@@ -156,15 +169,39 @@ public class ChatServiceImpl implements ChatService {
         }
 
         String text = response == null || response.getResult() == null ? null : response.getResult().getOutput().getText();
-        if (!StringUtils.hasText(text)) {
-            return noInformationAnswer(start);
+        if (response == null || !StringUtils.hasText(text) || text.contains(PromptTemplates.NO_ANSWER_MARKER)) {
+            Usage usage = response == null ? null : response.getMetadata().getUsage();
+            return handOff(turn, new AnswerRecord(message("chat.handed-off"),
+                response == null ? null : response.getMetadata().getModel(),
+                usage == null ? null : usage.getPromptTokens(),
+                usage == null ? null : usage.getCompletionTokens(),
+                elapsedMs(start), toSources(documents)));
         }
         // getUsage() is never null: Spring AI returns EmptyUsage (0 tokens) when the model reports none
         Usage usage = response.getMetadata().getUsage();
-        return new AnswerRecord(text.strip(), response.getMetadata().getModel(),
-            usage.getPromptTokens(),
-            usage.getCompletionTokens(),
-            elapsedMs(start), toSources(documents));
+        return saveAnswer(turn, new AnswerRecord(text.strip(), response.getMetadata().getModel(),
+            usage.getPromptTokens(), usage.getCompletionTokens(), elapsedMs(start), toSources(documents)));
+    }
+
+    private ChatAnswerResponse saveAnswer(ChatTurn turn, AnswerRecord answer) {
+        ChatMessage saved = conversationService.saveAnswer(turn.conversationId(), answer);
+        log.info("Chat answer saved: conversation={}, message={}, model={}, promptTokens={}, completionTokens={}, {} ms",
+            turn.conversationId(), saved.getId(), answer.modelName(), answer.promptTokens(), answer.completionTokens(),
+            answer.latencyMs());
+        return new ChatAnswerResponse(turn.conversationId(), saved.getConversation().getStatus(), saved.getId(),
+            MessageRole.ASSISTANT, answer.content(), message("chat.disclaimer"));
+    }
+
+    /**
+     * The AI cannot answer: the conversation goes to the operators. If it was closed while the AI was working, the
+     * outcome is still stored as the regular "no information" answer.
+     */
+    private ChatAnswerResponse handOff(ChatTurn turn, AnswerRecord notice) {
+        return conversationService.handOff(turn.conversationId(), notice)
+            .map(saved -> new ChatAnswerResponse(turn.conversationId(), saved.getConversation().getStatus(), saved.getId(),
+                MessageRole.SYSTEM, notice.content(), null))
+            .orElseGet(() -> saveAnswer(turn, new AnswerRecord(message("chat.no-information"), notice.modelName(),
+                notice.promptTokens(), notice.completionTokens(), notice.latencyMs(), notice.sources())));
     }
 
     private String message(String key) {

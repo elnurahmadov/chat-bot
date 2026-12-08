@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotNull;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
+import java.time.Duration;
 import java.util.List;
 
 /**
@@ -22,7 +23,8 @@ public record ChatbotProperties(
     @Valid @NotNull Chat chat,
     @Valid @NotNull Guardrail guardrail,
     @Valid @NotNull Ingestion ingestion,
-    @Valid @NotNull Access access) {
+    @Valid @NotNull Access access,
+    @Valid @NotNull Conversation conversation) {
 
     /**
      * @param topK                max number of chunks given to the LLM
@@ -39,7 +41,7 @@ public record ChatbotProperties(
 
     /**
      * @param maxQuestionLength    max question length in characters
-     * @param maxInFlightQuestions max questions of one employee being answered at the same time
+     * @param maxInFlightQuestions max questions of one customer being answered at the same time
      */
     public record Guardrail(@Min(1) int maxQuestionLength, @Min(1) int maxInFlightQuestions) {
     }
@@ -55,8 +57,20 @@ public record ChatbotProperties(
     }
 
     /**
-     * TEMPORARY until the access model is decided (decisions.md O2): access levels every employee may read.
+     * @param customerAccessLevels access levels of the documents customers get answers from (PUBLIC)
      */
-    public record Access(@NotEmpty List<String> defaultEmployeeAccessLevels) {
+    public record Access(@NotEmpty List<String> customerAccessLevels) {
+    }
+
+    /**
+     * Time rules of a conversation. Checked when the conversation is opened or a request touches it — no cron.
+     *
+     * @param aiSessionDuration     how long a conversation with the AI stays open, counted from its creation
+     * @param closedViewDuration    how long a closed conversation is still shown to the customer, counted from closing
+     * @param customerReplyTimeout  a conversation with an operator is closed when the customer has not written for this
+     *                              long after the operator's last reply
+     */
+    public record Conversation(@NotNull Duration aiSessionDuration, @NotNull Duration closedViewDuration,
+                               @NotNull Duration customerReplyTimeout) {
     }
 }

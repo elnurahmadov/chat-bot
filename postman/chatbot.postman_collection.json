@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Bank Assistant Chatbot",
-    "description": "Bank Assistant Chatbot API (v1). Set the `baseUrl` collection variable for the target environment. `employeeUsername` is sent as the temporary X-Employee-Username header until authentication is integrated. `conversationId` is filled automatically by 'Create conversation'.",
+    "description": "Bank Assistant Chatbot API (v1) for bank customers, operators and admins. Set the `baseUrl` collection variable for the target environment. Until authentication is integrated the caller is identified by temporary headers: `X-Customer-Id` ({{customerId}}), `X-Operator-Username` ({{operatorUsername}}) and `X-Admin-Username` ({{adminUsername}}). `conversationId` is filled automatically by 'Open current conversation'.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -11,8 +11,18 @@
       "type": "string"
     },
     {
-      "key": "employeeUsername",
-      "value": "test.user",
+      "key": "adminUsername",
+      "value": "admin.one",
+      "type": "string"
+    },
+    {
+      "key": "operatorUsername",
+      "value": "operator.one",
+      "type": "string"
+    },
+    {
+      "key": "customerId",
+      "value": "customer-1",
       "type": "string"
     },
     {
@@ -29,33 +39,50 @@
       "key": "documentId",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "operatorConversationId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "historyConversationId",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
     {
-      "name": "Chat",
-      "description": "Ask questions. Upload a document first (Admin - Documents), otherwise every answer is 'no information'. Answers can take minutes on a CPU-only model server — the requests have no client timeout.",
+      "name": "Conversations",
+      "description": "The customer's conversation. A customer has at most one open conversation. Run 'Open current conversation' first.",
       "item": [
         {
-          "name": "Ask question (new conversation)",
+          "name": "Open current conversation",
           "request": {
             "method": "POST",
             "header": [
-              { "key": "X-Employee-Username", "value": "{{employeeUsername}}" },
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Accept-Language", "value": "az" }
+              {
+                "key": "X-Customer-Id",
+                "value": "{{customerId}}"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
             ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"question\": \"İllik məzuniyyət neçə gündür və ərizəni nə vaxt verməliyəm?\"\n}",
-              "options": { "raw": { "language": "json" } }
-            },
             "url": {
-              "raw": "{{baseUrl}}/api/v1/chat",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "chat"]
+              "raw": "{{baseUrl}}/api/v1/conversations/current",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "conversations",
+                "current"
+              ]
             },
-            "description": "Starts a new conversation. Stores the returned conversationId in `conversationId` for follow-up questions. Max question length: 500 characters."
+            "description": "Called when the chat is opened: the open conversation, or the last closed one while it can still be viewed (24 h after closing, status CLOSED + closeReason), otherwise a new conversation. Stores the id in `conversationId`."
           },
           "event": [
             {
@@ -65,38 +92,303 @@
                 "exec": [
                   "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
-                  "pm.test('Has answer, sources and disclaimer', () => {",
-                  "    pm.expect(body.answer).to.be.a('string').and.not.empty;",
-                  "    pm.expect(body.sources).to.be.an('array');",
-                  "    pm.expect(body.disclaimer).to.be.a('string').and.not.empty;",
+                  "pm.test('Has conversation and messages', () => {",
+                  "    pm.expect(body.conversation.id).to.be.a('string');",
+                  "    pm.expect(body.conversation.status).to.be.oneOf(['AI_ACTIVE', 'WAITING_OPERATOR', 'WITH_OPERATOR', 'CLOSED']);",
+                  "    pm.expect(body.messages).to.be.an('array');",
                   "});",
-                  "pm.collectionVariables.set('conversationId', body.conversationId);",
-                  "pm.collectionVariables.set('messageId', body.messageId);"
+                  "pm.collectionVariables.set('conversationId', body.conversation.id);"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Ask follow-up question (same conversation)",
+          "name": "Start new conversation",
           "request": {
             "method": "POST",
             "header": [
-              { "key": "X-Employee-Username", "value": "{{employeeUsername}}" },
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Accept-Language", "value": "az" }
+              {
+                "key": "X-Customer-Id",
+                "value": "{{customerId}}"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
             ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/conversations/new",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "conversations",
+                "new"
+              ]
+            },
+            "description": "\"Yeni söhbətə başla\": only when the current conversation is closed (expired, rated or closed by the operator); 409 while it is open. Stores the new id in `conversationId`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201 or 409', () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set('conversationId', pm.response.json().conversation.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get conversation",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Customer-Id",
+                "value": "{{customerId}}"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/conversations/{{conversationId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "conversations",
+                "{{conversationId}}"
+              ]
+            },
+            "description": "Status of the conversation (for polling). 404 for someone else's conversation or one closed more than 24 h ago."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has status', () => pm.expect(pm.response.json().status).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get conversation messages",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Customer-Id",
+                "value": "{{customerId}}"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/conversations/{{conversationId}}/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "conversations",
+                "{{conversationId}}",
+                "messages"
+              ]
+            },
+            "description": "Messages oldest first, incl. operator replies (role OPERATOR) and notices (role SYSTEM). No sources."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Is a list', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rate conversation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Customer-Id",
+                "value": "{{customerId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/conversations/{{conversationId}}/rating",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "conversations",
+                "{{conversationId}}",
+                "rating"
+              ]
+            },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"conversationId\": \"{{conversationId}}\",\n  \"question\": \"Bəs 5 ildən çox işləyənlərə əlavə məzuniyyət varmı?\"\n}",
-              "options": { "raw": { "language": "json" } }
+              "raw": "{\n  \"stars\": 5,\n  \"comment\": \"Cavablar aydın idi.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
+            "description": "\"Cavablarımdan razı qaldınızmı?\": 1-5 stars + optional comment; closes the conversation. 409 when it is closed or has been handed off to an operator."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Stars stored', () => pm.expect(pm.response.json().stars).to.eql(5));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Chat",
+      "description": "Questions in the customer's open conversation. Run 'Conversations / Open current conversation' first.",
+      "item": [
+        {
+          "name": "Ask question",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Customer-Id",
+                "value": "{{customerId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/api/v1/chat",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "chat"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "chat"
+              ]
             },
-            "description": "Continues the conversation from 'Ask question'. The last messages of the conversation are sent to the model as history."
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"conversationId\": \"{{conversationId}}\",\n  \"question\": \"Kredit kartını necə sifariş edə bilərəm?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "The AI answers from PUBLIC documents (role ASSISTANT). If it cannot answer a question about the bank, the conversation is handed off to the operators (role SYSTEM, conversationStatus WAITING_OPERATOR); after that questions are only stored for the operator (messageId null). Stores an AI answer id in `messageId`. Max 500 characters."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Has conversation status, no sources', () => {",
+                  "    pm.expect(body.conversationStatus).to.be.a('string');",
+                  "    pm.expect(body).to.not.have.property('sources');",
+                  "});",
+                  "if (body.role === 'ASSISTANT') {",
+                  "    pm.collectionVariables.set('messageId', body.messageId);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ask follow-up question",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Customer-Id",
+                "value": "{{customerId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/chat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "chat"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"conversationId\": \"{{conversationId}}\",\n  \"question\": \"Bəs onun illik xidmət haqqı nə qədərdir?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Previous questions of the conversation are taken into account."
           },
           "event": [
             {
@@ -112,25 +404,44 @@
           ]
         },
         {
-          "name": "Ask off-topic question (no model call)",
+          "name": "Ask question not about the bank",
           "request": {
             "method": "POST",
             "header": [
-              { "key": "X-Employee-Username", "value": "{{employeeUsername}}" },
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Accept-Language", "value": "en" }
+              {
+                "key": "X-Customer-Id",
+                "value": "{{customerId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
             ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"question\": \"Write me a Python function that sorts a list\"\n}",
-              "options": { "raw": { "language": "json" } }
-            },
             "url": {
               "raw": "{{baseUrl}}/api/v1/chat",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "chat"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "chat"
+              ]
             },
-            "description": "No relevant document is found, so the fixed 'no information' answer is returned immediately without calling the model."
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"conversationId\": \"{{conversationId}}\",\n  \"question\": \"2+2 neçədir?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "No document matches; the classifier says NOT_BANK_RELATED → fixed refusal, no handoff (while the conversation is with the AI)."
           },
           "event": [
             {
@@ -138,8 +449,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('No sources', () => pm.expect(pm.response.json().sources).to.be.empty);"
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
                 ]
               }
             }
@@ -150,21 +460,39 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "X-Employee-Username", "value": "{{employeeUsername}}" },
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Accept-Language", "value": "az" }
+              {
+                "key": "X-Customer-Id",
+                "value": "{{customerId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
             ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"question\": \"{{longQuestion}}\"\n}",
-              "options": { "raw": { "language": "json" } }
-            },
             "url": {
               "raw": "{{baseUrl}}/api/v1/chat",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "chat"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "chat"
+              ]
             },
-            "description": "Questions over 500 characters are rejected with a localized ProblemDetail."
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"conversationId\": \"{{conversationId}}\",\n  \"question\": \"{{longQuestion}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "event": [
             {
@@ -181,8 +509,384 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
-                  "pm.test('Error code', () => pm.expect(pm.response.json().code).to.eql('error.question.too-long'));"
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Feedback",
+      "description": "\"Cavabım faydalı oldu mu? Bəli / Xeyr\" on AI answers. Run a chat request first: it stores the answer id in `messageId`.",
+      "item": [
+        {
+          "name": "Rate answer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Customer-Id",
+                "value": "{{customerId}}"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rating\": \"DOWN\",\n  \"comment\": \"Sənəddə 14 təqvim günü yazılıb, cavab səhvdir.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/{{messageId}}/feedback",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "{{messageId}}",
+                "feedback"
+              ]
+            },
+            "description": "rating: UP (\"Bəli\") or DOWN (\"Xeyr\"); comment optional (max 1000, personal data is masked). Only AI answers while the conversation is with the AI; 409 after the handoff or when it is closed. Someone else's or unknown message → 404, a question → 400."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Rating stored', () => pm.expect(pm.response.json().rating).to.be.oneOf(['UP', 'DOWN']));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Operator - Conversations",
+      "description": "Conversations the AI could not answer. Hand a conversation off first (ask a bank question no document answers).",
+      "item": [
+        {
+          "name": "List waiting conversations",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Operator-Username",
+                "value": "{{operatorUsername}}"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/operator/conversations/waiting",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "operator",
+                "conversations",
+                "waiting"
+              ]
+            },
+            "description": "\"Gözləyənlər\": nobody has taken them yet. Stores the first id in `operatorConversationId`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Is a list', () => pm.expect(body).to.be.an('array'));",
+                  "if (body.length > 0) {",
+                  "    pm.collectionVariables.set('operatorConversationId', body[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List my conversations",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Operator-Username",
+                "value": "{{operatorUsername}}"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/operator/conversations/mine",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "operator",
+                "conversations",
+                "mine"
+              ]
+            },
+            "description": "\"Söhbətlərim\": conversations taken by the current operator."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Is a list', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get conversation messages",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Operator-Username",
+                "value": "{{operatorUsername}}"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/operator/conversations/{{operatorConversationId}}/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "operator",
+                "conversations",
+                "{{operatorConversationId}}",
+                "messages"
+              ]
+            },
+            "description": "The whole conversation (AI part included) with sources. Waiting or own conversations only."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Is a list', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Take conversation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Operator-Username",
+                "value": "{{operatorUsername}}"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/operator/conversations/{{operatorConversationId}}/take",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "operator",
+                "conversations",
+                "{{operatorConversationId}}",
+                "take"
+              ]
+            },
+            "description": "Only the first operator succeeds; 409 \"Bu söhbət artıq götürülüb\" for the others."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Taken', () => pm.expect(pm.response.json().status).to.eql('WITH_OPERATOR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reply to customer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Operator-Username",
+                "value": "{{operatorUsername}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/operator/conversations/{{operatorConversationId}}/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "operator",
+                "conversations",
+                "{{operatorConversationId}}",
+                "messages"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Kredit kartını mobil tətbiqdə \\\"Kartlar\\\" bölməsindən sifariş edə bilərsiniz.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "The conversation stays open; the customer can keep asking."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Operator message', () => pm.expect(pm.response.json().role).to.eql('OPERATOR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Put conversation back into queue",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Operator-Username",
+                "value": "{{operatorUsername}}"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/operator/conversations/{{operatorConversationId}}/release",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "operator",
+                "conversations",
+                "{{operatorConversationId}}",
+                "release"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Waiting again', () => pm.expect(pm.response.json().status).to.eql('WAITING_OPERATOR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Close conversation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Operator-Username",
+                "value": "{{operatorUsername}}"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/operator/conversations/{{operatorConversationId}}/close",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "operator",
+                "conversations",
+                "{{operatorConversationId}}",
+                "close"
+              ]
+            },
+            "description": "Own conversations only (take it again after 'Put conversation back into queue')."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Closed', () => pm.expect(pm.response.json().status).to.eql('CLOSED'));"
                 ]
               }
             }
@@ -199,23 +903,62 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "X-Employee-Username", "value": "{{employeeUsername}}" },
-              { "key": "Accept-Language", "value": "az" }
+              {
+                "key": "X-Admin-Username",
+                "value": "{{adminUsername}}"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
             ],
             "body": {
               "mode": "formdata",
               "formdata": [
-                { "key": "file", "type": "file", "src": "sample-vacation-policy.txt", "description": "PDF, DOCX, TXT, HTML, ... (max 20 MB). Select postman/sample-vacation-policy.txt or your own file." },
-                { "key": "title", "value": "NÜMUNƏ - Məzuniyyət qaydaları", "type": "text", "description": "Optional, defaults to the file name" },
-                { "key": "language", "value": "az", "type": "text", "description": "Optional: az, ru, en" },
-                { "key": "department", "value": "HR", "type": "text", "description": "Optional" },
-                { "key": "accessLevel", "value": "INTERNAL", "type": "text", "disabled": true, "description": "Optional, defaults to INTERNAL" }
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "sample-vacation-policy.txt",
+                  "description": "PDF, DOCX, TXT, HTML, ... (max 20 MB). Select postman/sample-vacation-policy.txt or your own file."
+                },
+                {
+                  "key": "title",
+                  "value": "NÜMUNƏ - Məzuniyyət qaydaları",
+                  "type": "text",
+                  "description": "Optional, defaults to the file name"
+                },
+                {
+                  "key": "language",
+                  "value": "az",
+                  "type": "text",
+                  "description": "Optional: az, ru, en"
+                },
+                {
+                  "key": "department",
+                  "value": "HR",
+                  "type": "text",
+                  "description": "Optional"
+                },
+                {
+                  "key": "accessLevel",
+                  "value": "PUBLIC",
+                  "type": "text",
+                  "disabled": false,
+                  "description": "PUBLIC: customers get answers from it; INTERNAL (default): not used for customers"
+                }
               ]
             },
             "url": {
               "raw": "{{baseUrl}}/api/v1/admin/documents",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "admin", "documents"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "documents"
+              ]
             },
             "description": "Extracts the text, splits it into chunks, embeds them (bge-m3) and stores them. The same file twice → 409."
           },
@@ -240,12 +983,22 @@
           "request": {
             "method": "GET",
             "header": [
-              { "key": "X-Employee-Username", "value": "{{employeeUsername}}" }
+              {
+                "key": "X-Admin-Username",
+                "value": "{{adminUsername}}"
+              }
             ],
             "url": {
               "raw": "{{baseUrl}}/api/v1/admin/documents",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "admin", "documents"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "documents"
+              ]
             },
             "description": "Indexed documents, newest first."
           },
@@ -267,23 +1020,67 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "X-Employee-Username", "value": "{{employeeUsername}}" },
-              { "key": "Accept-Language", "value": "az" }
+              {
+                "key": "X-Admin-Username",
+                "value": "{{adminUsername}}"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
             ],
             "body": {
               "mode": "formdata",
               "formdata": [
-                { "key": "file", "type": "file", "src": "sample-vacation-policy.txt", "description": "The new version of the file" },
-                { "key": "title", "value": "", "type": "text", "disabled": true, "description": "Optional, defaults to the old version's title" },
-                { "key": "language", "value": "az", "type": "text", "disabled": true, "description": "Optional, defaults to the old version's language" },
-                { "key": "department", "value": "HR", "type": "text", "disabled": true, "description": "Optional, defaults to the old version's department" },
-                { "key": "accessLevel", "value": "INTERNAL", "type": "text", "disabled": true, "description": "Optional, defaults to the old version's access level" }
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "sample-vacation-policy.txt",
+                  "description": "The new version of the file"
+                },
+                {
+                  "key": "title",
+                  "value": "",
+                  "type": "text",
+                  "disabled": true,
+                  "description": "Optional, defaults to the old version's title"
+                },
+                {
+                  "key": "language",
+                  "value": "az",
+                  "type": "text",
+                  "disabled": true,
+                  "description": "Optional, defaults to the old version's language"
+                },
+                {
+                  "key": "department",
+                  "value": "HR",
+                  "type": "text",
+                  "disabled": true,
+                  "description": "Optional, defaults to the old version's department"
+                },
+                {
+                  "key": "accessLevel",
+                  "value": "INTERNAL",
+                  "type": "text",
+                  "disabled": true,
+                  "description": "Optional, defaults to the old version's access level"
+                }
               ]
             },
             "url": {
               "raw": "{{baseUrl}}/api/v1/admin/documents/{{documentId}}/versions",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "admin", "documents", "{{documentId}}", "versions"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "documents",
+                "{{documentId}}",
+                "versions"
+              ]
             },
             "description": "Indexes the new file and replaces the old version in answers: the old version is soft-deleted (SUPERSEDED) and its chunks are removed from the index. Unknown or inactive document → 404, identical file → 409."
           },
@@ -306,13 +1103,27 @@
           "request": {
             "method": "DELETE",
             "header": [
-              { "key": "X-Employee-Username", "value": "{{employeeUsername}}" },
-              { "key": "Accept-Language", "value": "az" }
+              {
+                "key": "X-Admin-Username",
+                "value": "{{adminUsername}}"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
             ],
             "url": {
               "raw": "{{baseUrl}}/api/v1/admin/documents/{{documentId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "admin", "documents", "{{documentId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "documents",
+                "{{documentId}}"
+              ]
             },
             "description": "Soft delete: the document row is kept (REMOVED), its chunks are removed from the index. Unknown or inactive document → 404."
           },
@@ -331,90 +1142,46 @@
       ]
     },
     {
-      "name": "Conversations",
-      "description": "Conversation history of the current employee. Run 'Create conversation' first: it stores the new id in `conversationId`.",
+      "name": "Admin - Chat history",
+      "description": "How the AI and the operators answered. Soft-deleted conversations are included.",
       "item": [
-        {
-          "name": "Create conversation",
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "X-Employee-Username", "value": "{{employeeUsername}}" },
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Accept-Language", "value": "az", "disabled": true }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"title\": \"Məzuniyyət qaydaları\"\n}",
-              "options": { "raw": { "language": "json" } }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/conversations",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "conversations"]
-            },
-            "description": "Creates a conversation owned by the current employee. The body is optional; `title` max 255 characters."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
-                  "const body = pm.response.json();",
-                  "pm.test('Has id and timestamps', () => {",
-                  "    pm.expect(body.id).to.be.a('string');",
-                  "    pm.expect(body.createdAt).to.be.a('string');",
-                  "});",
-                  "pm.collectionVariables.set('conversationId', body.id);"
-                ]
-              }
-            }
-          ]
-        },
         {
           "name": "List conversations",
           "request": {
             "method": "GET",
             "header": [
-              { "key": "X-Employee-Username", "value": "{{employeeUsername}}" },
-              { "key": "Accept-Language", "value": "az", "disabled": true }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/conversations",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "conversations"]
-            },
-            "description": "Conversations of the current employee, most recently updated first. Deleted conversations are not returned."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Returns an array', () => pm.expect(pm.response.json()).to.be.an('array'));"
-                ]
+              {
+                "key": "X-Admin-Username",
+                "value": "{{adminUsername}}"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
               }
-            }
-          ]
-        },
-        {
-          "name": "Get conversation",
-          "request": {
-            "method": "GET",
-            "header": [
-              { "key": "X-Employee-Username", "value": "{{employeeUsername}}" },
-              { "key": "Accept-Language", "value": "az", "disabled": true }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/conversations/{{conversationId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "conversations", "{{conversationId}}"]
+              "raw": "{{baseUrl}}/api/v1/admin/conversations?page=0&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "conversations"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
             },
-            "description": "One conversation. Returns 404 if it does not exist, is deleted, or belongs to another employee."
+            "description": "Newest first, paged (size 1-100). Stores the first id in `historyConversationId`."
           },
           "event": [
             {
@@ -423,7 +1190,14 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Is the requested conversation', () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('conversationId')));"
+                  "const body = pm.response.json();",
+                  "pm.test('Paged list', () => {",
+                  "    pm.expect(body.content).to.be.an('array');",
+                  "    pm.expect(body.page.size).to.eql(20);",
+                  "});",
+                  "if (body.content.length > 0) {",
+                  "    pm.collectionVariables.set('historyConversationId', body.content[0].id);",
+                  "}"
                 ]
               }
             }
@@ -434,15 +1208,30 @@
           "request": {
             "method": "GET",
             "header": [
-              { "key": "X-Employee-Username", "value": "{{employeeUsername}}" },
-              { "key": "Accept-Language", "value": "az", "disabled": true }
+              {
+                "key": "X-Admin-Username",
+                "value": "{{adminUsername}}"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/conversations/{{conversationId}}/messages",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "conversations", "{{conversationId}}", "messages"]
+              "raw": "{{baseUrl}}/api/v1/admin/conversations/{{historyConversationId}}/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "conversations",
+                "{{historyConversationId}}",
+                "messages"
+              ]
             },
-            "description": "Messages of a conversation, oldest first (empty until the chat endpoint is implemented)."
+            "description": "Messages with sources (AI answers) and operator names (OPERATOR messages)."
           },
           "event": [
             {
@@ -451,34 +1240,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Returns an array', () => pm.expect(pm.response.json()).to.be.an('array'));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Delete conversation",
-          "request": {
-            "method": "DELETE",
-            "header": [
-              { "key": "X-Employee-Username", "value": "{{employeeUsername}}" },
-              { "key": "Accept-Language", "value": "az", "disabled": true }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/conversations/{{conversationId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "conversations", "{{conversationId}}"]
-            },
-            "description": "Soft delete: the conversation is hidden from the employee but kept in the database for audit."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status code is 204', () => pm.response.to.have.status(204));"
+                  "pm.test('Is a list', () => pm.expect(pm.response.json()).to.be.an('array'));"
                 ]
               }
             }
@@ -497,8 +1259,13 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/actuator/health",
-              "host": ["{{baseUrl}}"],
-              "path": ["actuator", "health"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "health"
+              ]
             },
             "description": "Overall application health (DB included). Returns `{\"status\":\"UP\"}` when healthy."
           },
@@ -522,8 +1289,14 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/actuator/health/liveness",
-              "host": ["{{baseUrl}}"],
-              "path": ["actuator", "health", "liveness"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "health",
+                "liveness"
+              ]
             },
             "description": "Liveness probe (is the process alive)."
           },
@@ -547,8 +1320,14 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/actuator/health/readiness",
-              "host": ["{{baseUrl}}"],
-              "path": ["actuator", "health", "readiness"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "health",
+                "readiness"
+              ]
             },
             "description": "Readiness probe (can the service accept traffic)."
           },
@@ -572,8 +1351,13 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/actuator/info",
-              "host": ["{{baseUrl}}"],
-              "path": ["actuator", "info"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "info"
+              ]
             },
             "description": "Application information."
           },
@@ -592,45 +1376,6 @@
       ]
     },
     {
-      "name": "Feedback",
-      "description": "Thumbs up / down on answers. Run a chat request first: it stores the answer id in `messageId`.",
-      "item": [
-        {
-          "name": "Rate answer",
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "X-Employee-Username", "value": "{{employeeUsername}}" },
-              { "key": "Accept-Language", "value": "az" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"rating\": \"DOWN\",\n  \"comment\": \"Sənəddə 14 təqvim günü yazılıb, cavab səhvdir.\"\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/messages/{{messageId}}/feedback",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "messages", "{{messageId}}", "feedback"]
-            },
-            "description": "rating: UP or DOWN; comment optional (max 1000, personal data is masked). Rating again replaces the previous feedback. Someone else's or unknown message → 404, a question → 400."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
-                  "pm.test('Rating stored', () => pm.expect(pm.response.json().rating).to.be.oneOf(['UP', 'DOWN']));"
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
       "name": "API Docs",
       "description": "OpenAPI specification (Swagger UI: {{baseUrl}}/swagger-ui.html).",
       "item": [
@@ -641,8 +1386,13 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/v3/api-docs",
-              "host": ["{{baseUrl}}"],
-              "path": ["v3", "api-docs"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v3",
+                "api-docs"
+              ]
             },
             "description": "Machine-readable OpenAPI spec of all endpoints."
           },

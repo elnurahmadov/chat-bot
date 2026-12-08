@@ -3,7 +3,7 @@ package az.ingress.entrypoint.controller.feedback;
 import az.ingress.business.dto.FeedbackRequest;
 import az.ingress.business.dto.FeedbackResponse;
 import az.ingress.business.service.FeedbackService;
-import az.ingress.core.security.EmployeeContext;
+import az.ingress.core.security.CustomerContext;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -23,21 +23,22 @@ import static org.springframework.http.HttpStatus.CREATED;
 @RestController
 @RequestMapping("/api/v1/messages")
 @RequiredArgsConstructor
-@Tag(name = "Feedback", description = "Thumbs up / down on answers")
+@Tag(name = "Feedback", description = "\"Was my answer helpful? Yes / No\" on AI answers")
 public class FeedbackController {
 
     private final FeedbackService feedbackService;
 
     @PostMapping("/{id}/feedback")
     @ResponseStatus(CREATED)
-    @Operation(summary = "Rate an answer (thumbs up / down + optional comment)",
-        description = "Only answers of the assistant in the employee's own conversations can be rated. Rating again "
-            + "replaces the previous feedback (the old one is kept as history). Returns 404 for an unknown or someone "
-            + "else's message, 400 for a question.")
-    public FeedbackResponse rate(@Parameter(hidden = true) EmployeeContext employee,
+    @Operation(summary = "Rate an AI answer: UP = \"Yes\", DOWN = \"No\" (+ optional comment)",
+        description = "Only AI answers in the customer's own conversation can be rated, and only while the conversation is "
+            + "with the AI. Rating again replaces the previous feedback (the old one is kept as history). Returns 404 for an "
+            + "unknown or someone else's message, 400 for a question, 409 after the handoff to an operator or when the "
+            + "conversation is closed.")
+    public FeedbackResponse rate(@Parameter(hidden = true) CustomerContext customer,
                                  @Parameter(description = "Answer message id (messageId from the chat response)")
                                  @PathVariable UUID id,
                                  @Valid @RequestBody FeedbackRequest request) {
-        return feedbackService.rate(employee, id, request);
+        return feedbackService.rate(customer, id, request);
     }
 }

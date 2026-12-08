@@ -24,14 +24,22 @@
 | 18 | 2026-12-04 | APIs are code-first `@RestController`s; no OpenAPI spec file / code generation.           |
 | 19 | 2026-12-04 | Local models: `qwen2.5:14b` (chat) and `bge-m3` (embeddings, 1024 dims) via Ollama.        |
 | 20 | 2026-12-04 | Local development uses `qwen2.5:7b` (faster on CPU) with keep-alive 24h; 14b stays the default elsewhere. |
+| 22 | 2026-12-08 | The chatbot serves **bank customers** (bank application, "Chatbot" section), not employees. Supersedes decisions 3 and 10. |
+| 23 | 2026-12-08 | Customers get answers only from `PUBLIC` documents; the admin chooses the access level on upload. Operators / admins keep the existing behaviour. |
+| 24 | 2026-12-08 | Identity: temporary headers `X-Customer-Id`, `X-Operator-Username`, `X-Admin-Username`, read in one place; JWT is a separate task. Column `employee_username` is not renamed. |
+| 25 | 2026-12-08 | One open conversation per customer; opening the chat returns it or creates one. AI conversation: 24 h from creation. After the handoff: no expiry; closed by the operator or after 24 h (configurable) without a customer message after the operator's last reply; a waiting conversation is never closed automatically. Closed conversations are viewable 24 h after closing. Time rules on request, no cron. |
+| 26 | 2026-12-08 | Handoff: no document → LLM classification (not about the bank → refusal, greeting → polite reply, about the bank → operator); documents without the answer → LLM marker `[[NO_ANSWER]]` → operator. Automatic, the customer is not asked. After the handoff all questions go to the operator only. |
+| 27 | 2026-12-08 | Operators: queue "Gözləyənlər" + "Söhbətlərim"; take (first wins, others 409), release back to the queue, reply, close. Polling, no push. |
+| 28 | 2026-12-08 | "Bəli / Xeyr" + 1-5 star rating only in the conversation with the AI; "Xeyr" only stores negative feedback; the rating closes the conversation. Sources are not shown to customers. |
+| 29 | 2026-12-08 | Frontend in `frontend/` (React + Vite): customer chat (WebView + site), operator and admin screens; Azerbaijani texts in one file. Customer list / delete conversation APIs removed. |
 | 21 | 2026-12-06 | Option (a) of `ingestion.md` (resolves O7): `vector_store` chunks are an index and may be physically removed when a document is superseded or removed; the `Document` row is only soft-deleted and audit keeps the cited chunk text. Chosen by the development team — product-owner confirmation pending. |
 
 ## Open questions
 
 | #  | Topic          | Question                                                                                     |
 |----|----------------|----------------------------------------------------------------------------------------------|
-| O1 | Auth           | How is the username verified — JWT from the existing app/IdP, or the chatbot checks credentials itself? Where do roles (`KB_ADMIN`) come from? |
-| O2 | Access control | Access levels list; source of an employee's department / access level; multi-department rule. |
+| O1 | Auth           | Real authentication of customers (bank application), operators and admins (JWT — separate task); where operator / admin roles come from. |
+| O2 | Access control | Closed for customers (decision 23: `PUBLIC`). Open: whether operators / admins need department-based levels. |
 | O3 | Answers        | Whom does the "no information" answer refer to — one helpdesk or a per-topic department?     |
 | O4 | Audit          | Retention period (Central Bank / internal policy); who may read audit logs; archive instead of purge (no hard delete)? |
 | O5 | PII            | Can documents contain PII that must be masked at ingestion?                                  |

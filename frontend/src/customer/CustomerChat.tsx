@@ -1,0 +1,273 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { customerApi } from '../api/customer';
+import { ApiError, errorText } from '../api/http';
+import type { ChatMessage, Conversation, CurrentConversation } from '../api/types';
+import { usePolling } from '../hooks/usePolling';
+import { t } from '../i18n';
+import { RatingPanel } from './RatingPanel';
+
+const POLL_MS = 5000;
+const MAX_QUESTION_LENGTH = 500;
+
+function closedText(conversation: Conversation): string {
+  switch (conversation.closeReason) {
+    case 'EXPIRED':
+      return t.customer.expired;
+    case 'RATED':
+      return t.customer.ratedClosed;
+    default:
+      return t.customer.closed;
+  }
+}
+
+/**
+ * The customer's chat (mobile WebView and site). Opening the screen calls POST /conversations/current.
+ */
+export function CustomerChat({ customerId }: { customerId: string }) {
+  const api = useMemo(() => customerApi(customerId), [customerId]);
+  const [data, setData] = useState<CurrentConversation | null>(null);
+  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
+  const [question, setQuestion] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [answeredFeedback, setAnsweredFeedback] = useState<Set<string>>(new Set());
+  const [ratingOpen, setRatingOpen] = useState(false);
+  const [thanks, setThanks] = useState(false);
+  const bottom = useRef<HTMLDivElement>(null);
+
+  const conversation = data?.conversation;
+  const status = conversation?.status;
+  const withOperators = status === 'WAITING_OPERATOR' || status === 'WITH_OPERATOR';
+
+  const resetSession = () => {
+    setAnsweredFeedback(new Set());
+    setRatingOpen(false);
+    setThanks(false);
+    setError(null);
+  };
+
+  const load = useCallback(async () => {
+    try {
+      setData(await api.openCurrent());
+    } catch (e) {
+      setError(errorText(e, t.common.error));
+    }
+  }, [api]);
+
+  /**
+   * Reloads the conversation and its messages; if it can no longer be viewed, opens the current one.
+   */
+  const refresh = useCallback(async () => {
+    if (!conversation) {
+      return;
+    }
+    try {
+      const [fresh, messages] = await Promise.all([api.get(conversation.id), api.messages(conversation.id)]);
+      setData({ conversation: fresh, messages });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) {
+        resetSession();
+        await load();
+      }
+    }
+  }, [api, conversation, load]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  // An operator answers: poll for the reply and for the end of the conversation
+  usePolling(refresh, POLL_MS, withOperators && pendingQuestion === null);
+
+  // The AI session ends at expiresAt: refresh then, so the "time is up" notice appears without user action
+  useEffect(() => {
+    if (status !== 'AI_ACTIVE' || !conversation) {
+      return;
+    }
+    const delay = new Date(conversation.expiresAt).getTime() - Date.now() + 1000;
+    const timer = window.setTimeout(refresh, Math.max(delay, 0));
+    return () => window.clearTimeout(timer);
+  }, [status, conversation, refresh]);
+
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [data?.messages.length, pendingQuestion, ratingOpen, thanks]);
+
+  const send = async (event?: FormEvent) => {
+    event?.preventDefault();
+    const text = question.trim();
+    if (!conversation || !text || pendingQuestion !== null) {
+      return;
+    }
+    setQuestion('');
+    setError(null);
+    setPendingQuestion(text);
+    try {
+      await api.ask(conversation.id, text);
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 409)) {
+        setError(errorText(e, t.common.error));
+        setQuestion(text);
+      }
+    } finally {
+      await refresh();
+      setPendingQuestion(null);
+    }
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      send();
+    }
+  };
+
+  const giveFeedback = async (message: ChatMessage, helpful: boolean) => {
+    try {
+      await api.feedback(message.id, helpful ? 'UP' : 'DOWN');
+      setAnsweredFeedback((previous) => new Set(previous).add(message.id));
+      if (helpful) {
+        setRatingOpen(true);
+      }
+    } catch (e) {
+      setError(errorText(e, t.common.error));
+      await refresh();
+    }
+  };
+
+  const rate = async (stars: number, comment: string) => {
+    if (!conversation) {
+      return;
+    }
+    try {
+      await api.rate(conversation.id, stars, comment);
+      setRatingOpen(false);
+      setThanks(true);
+    } catch (e) {
+      setError(errorText(e, t.common.error));
+    }
+    await refresh();
+  };
+
+  const startNew = async () => {
+    resetSession();
+    try {
+      setData(await api.startNew());
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        await load();
+      } else {
+        setError(errorText(e, t.common.error));
+      }
+    }
+  };
+
+  if (!data || !conversation) {
+    return (
+      <div className="chat">
+        <header className="chat__header">{t.customer.title}</header>
+        <div className="chat__messages">
+          <p className="muted center">{error ?? t.common.loading}</p>
+        </div>
+      </div>
+    );
+  }
+
+  const canGiveFeedback = status === 'AI_ACTIVE' && !ratingOpen;
+
+  return (
+    <div className="chat">
+      <header className="chat__header">{t.customer.title}</header>
+
+      <main className="chat__messages">
+        {data.messages.length === 0 && status === 'AI_ACTIVE' && <p className="muted center">{t.customer.empty}</p>}
+
+        {data.messages.map((message) => (
+          <MessageView
+            key={message.id}
+            message={message}
+            feedback={canGiveFeedback && message.role === 'ASSISTANT' && !answeredFeedback.has(message.id)}
+            onFeedback={(helpful) => giveFeedback(message, helpful)}
+          />
+        ))}
+
+        {pendingQuestion !== null && (
+          <>
+            <div className="bubble bubble--user">{pendingQuestion}</div>
+            {status === 'AI_ACTIVE' && <div className="bubble bubble--bot bubble--typing">{t.customer.thinking}</div>}
+          </>
+        )}
+
+        {ratingOpen && status === 'AI_ACTIVE' && <RatingPanel onSubmit={rate} />}
+        {thanks && <div className="notice notice--success">{t.customer.thanks}</div>}
+        {error && <div className="notice notice--error">{error}</div>}
+        <div ref={bottom} />
+      </main>
+
+      {status === 'CLOSED' ? (
+        <footer className="chat__closed">
+          <p>{closedText(conversation)}</p>
+          <button className="button button--primary" onClick={startNew}>
+            {t.customer.newConversation}
+          </button>
+        </footer>
+      ) : (
+        <form className="chat__composer" onSubmit={send}>
+          <textarea
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            onKeyDown={onKeyDown}
+            placeholder={t.customer.placeholder}
+            maxLength={MAX_QUESTION_LENGTH}
+            rows={1}
+          />
+          <button type="submit" className="button button--primary" disabled={!question.trim() || pendingQuestion !== null}>
+            {t.common.send}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+interface MessageViewProps {
+  message: ChatMessage;
+  feedback: boolean;
+  onFeedback: (helpful: boolean) => void;
+}
+
+/**
+ * Message texts are rendered as plain text (React escapes them): model and operator output is untrusted.
+ */
+function MessageView({ message, feedback, onFeedback }: MessageViewProps) {
+  switch (message.role) {
+    case 'USER':
+      return <div className="bubble bubble--user">{message.content}</div>;
+    case 'SYSTEM':
+      return <div className="notice">{message.content}</div>;
+    case 'OPERATOR':
+      return (
+        <div className="bubble bubble--operator">
+          <span className="bubble__author">{t.customer.operator}</span>
+          {message.content}
+        </div>
+      );
+    case 'ASSISTANT':
+      return (
+        <div className="bubble bubble--bot">
+          {message.content}
+          <span className="bubble__disclaimer">{t.customer.disclaimer}</span>
+          {feedback && (
+            <span className="feedback">
+              <span>{t.customer.helpful}</span>
+              <button type="button" className="button button--small" onClick={() => onFeedback(true)}>
+                {t.customer.yes}
+              </button>
+              <button type="button" className="button button--small" onClick={() => onFeedback(false)}>
+                {t.customer.no}
+              </button>
+            </span>
+          )}
+        </div>
+      );
+  }
+}

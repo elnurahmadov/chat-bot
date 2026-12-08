@@ -2,17 +2,18 @@ package az.ingress.entrypoint.controller.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import az.ingress.AbstractIntegrationTest;
+import az.ingress.ChatTestSupport;
 import com.jayway.jsonpath.JsonPath;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -22,13 +23,13 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 /**
- * Answers are produced with an off-topic question: it gets the fixed "no information" answer without a model call,
- * which is a regular assistant message. JdbcTemplate is used only to inspect the database.
+ * Answers are produced with a question not about the bank: the mocked classifier says NOT_BANK_RELATED and the fixed
+ * refusal is a regular AI answer. JdbcTemplate is used only to inspect the database and to change time / delete columns.
  */
 @AutoConfigureMockMvc
 class FeedbackControllerIT extends AbstractIntegrationTest {
 
-    private static final String HEADER = "X-Employee-Username";
+    private static final String HEADER = ChatTestSupport.CUSTOMER_HEADER;
     private static final String FEEDBACK = "/api/v1/messages/{id}/feedback";
 
     @Autowired
@@ -36,6 +37,11 @@ class FeedbackControllerIT extends AbstractIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @BeforeEach
+    void stubModel() {
+        ChatTestSupport.stubModel(chatModel, "Cavab.", "NOT_BANK_RELATED");
+    }
 
     @Test
     void ratesAnswer() throws Exception {
@@ -72,7 +78,7 @@ class FeedbackControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void otherEmployeesAnswerIsNotFound() throws Exception {
+    void otherCustomersAnswerIsNotFound() throws Exception {
         Answer answer = ask("it.fb.owner");
 
         rate("it.fb.stranger", answer.messageId(), "{\"rating\":\"DOWN\"}")
@@ -97,11 +103,32 @@ class FeedbackControllerIT extends AbstractIntegrationTest {
     @Test
     void answerInDeletedConversationIsNotFound() throws Exception {
         Answer answer = ask("it.fb.deleted");
-        mockMvc.perform(delete("/api/v1/conversations/{id}", answer.conversationId()).header(HEADER, "it.fb.deleted"))
-                .andExpect(status().isNoContent());
+        jdbcTemplate.update("UPDATE conversation SET deleted = true WHERE id = ?::uuid", answer.conversationId());
 
         rate("it.fb.deleted", answer.messageId(), "{\"rating\":\"UP\"}")
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void answerCannotBeRatedAfterHandoff() throws Exception {
+        Answer answer = ask("it.fb.handoff");
+        ChatTestSupport.stubModel(chatModel, "Cavab.", "BANK_RELATED");
+        ChatTestSupport.askOk(mockMvc, "it.fb.handoff", answer.conversationId(), "Kredit kartı necə sifariş edilir?");
+
+        rate("it.fb.handoff", answer.messageId(), "{\"rating\":\"UP\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("error.conversation.not-ai"));
+        assertThat(feedbackRows(answer.messageId())).isEmpty();
+    }
+
+    @Test
+    void answerCannotBeRatedWhenConversationIsClosed() throws Exception {
+        Answer answer = ask("it.fb.expired");
+        jdbcTemplate.update("UPDATE conversation SET expires_at = now() - interval '1 minute' WHERE id = ?::uuid", answer.conversationId());
+
+        rate("it.fb.expired", answer.messageId(), "{\"rating\":\"DOWN\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("error.conversation.closed"));
     }
 
     @Test
@@ -116,17 +143,14 @@ class FeedbackControllerIT extends AbstractIntegrationTest {
         assertThat(feedbackRows(answer.messageId())).isEmpty();
     }
 
-    private Answer ask(String employee) throws Exception {
-        String body = mockMvc.perform(post("/api/v1/chat").header(HEADER, employee)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"question\":\"What is the weather in Baku tomorrow?\"}"))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        return new Answer(JsonPath.read(body, "$.conversationId"), JsonPath.read(body, "$.messageId"));
+    private Answer ask(String customer) throws Exception {
+        String conversationId = ChatTestSupport.currentConversationId(mockMvc, customer);
+        String body = ChatTestSupport.askOk(mockMvc, customer, conversationId, "What is the weather in Baku tomorrow?");
+        return new Answer(conversationId, JsonPath.read(body, "$.messageId"));
     }
 
-    private ResultActions rate(String employee, String messageId, String json) throws Exception {
-        return mockMvc.perform(post(FEEDBACK, messageId).header(HEADER, employee)
+    private ResultActions rate(String customer, String messageId, String json) throws Exception {
+        return mockMvc.perform(post(FEEDBACK, messageId).header(HEADER, customer)
                 .contentType(MediaType.APPLICATION_JSON).content(json));
     }
 

@@ -1,0 +1,126 @@
+databaseChangeLog:
+  - changeSet:
+      id: 20261208-01-add-conversation-lifecycle-columns
+      author: elnur.ahmadov
+      comment: >-
+        The chatbot serves bank customers. A conversation is answered by the AI, can be handed off to operators and
+        is closed by rating, AI session expiry, the operator or customer inactivity
+      changes:
+        - setTableRemarks:
+            tableName: conversation
+            remarks: Chat conversation of one bank customer (at most one not closed conversation per customer)
+        - setColumnRemarks:
+            tableName: conversation
+            columnName: employee_username
+            columnDataType: varchar(100)
+            remarks: Customer id of the conversation owner (X-Customer-Id); the column name is kept from the employee phase
+        - addColumn:
+            tableName: conversation
+            columns:
+              - column:
+                  name: status
+                  type: varchar(30)
+                  # Rows from the employee phase are closed; new rows always get their status from the application
+                  defaultValue: CLOSED
+                  remarks: AI_ACTIVE, WAITING_OPERATOR (handed off, not taken), WITH_OPERATOR (taken by an operator) or CLOSED
+                  constraints:
+                    nullable: false
+              - column:
+                  name: close_reason
+                  type: varchar(30)
+                  remarks: Why the conversation was closed - RATED, EXPIRED, OPERATOR_CLOSED or CUSTOMER_INACTIVE
+              - column:
+                  name: expires_at
+                  type: timestamptz
+                  remarks: End of the AI session (creation time + chatbot.conversation.ai-session-duration)
+              - column:
+                  name: closed_at
+                  type: timestamptz
+                  remarks: When the conversation was closed; the customer can still view it for chatbot.conversation.closed-view-duration
+              - column:
+                  name: closed_by
+                  type: varchar(100)
+                  remarks: Customer id, operator username or "system" (automatic closing)
+              - column:
+                  name: handed_off_at
+                  type: timestamptz
+                  remarks: When the conversation was handed off to the operators (once per conversation)
+              - column:
+                  name: operator_username
+                  type: varchar(100)
+                  remarks: Operator who has taken the conversation; null while it waits in the queue
+              - column:
+                  name: last_customer_message_at
+                  type: timestamptz
+                  remarks: Time of the customer's last message
+              - column:
+                  name: last_operator_reply_at
+                  type: timestamptz
+                  remarks: Time of the operator's last reply (start of the customer inactivity timeout)
+        - sql:
+            comment: Conversations of the employee phase are closed as expired
+            sql: >-
+              UPDATE conversation SET close_reason = 'EXPIRED', expires_at = created_at + interval '24 hours',
+              closed_at = created_at + interval '24 hours', closed_by = 'system'
+        - dropDefaultValue:
+            tableName: conversation
+            columnName: status
+        - addNotNullConstraint:
+            tableName: conversation
+            columnName: expires_at
+            columnDataType: timestamptz
+        - sql:
+            sql: >-
+              ALTER TABLE conversation ADD CONSTRAINT ck_conversation_status
+              CHECK (status IN ('AI_ACTIVE', 'WAITING_OPERATOR', 'WITH_OPERATOR', 'CLOSED'))
+        - sql:
+            sql: >-
+              ALTER TABLE conversation ADD CONSTRAINT ck_conversation_close_reason
+              CHECK (close_reason IN ('RATED', 'EXPIRED', 'OPERATOR_CLOSED', 'CUSTOMER_INACTIVE'))
+        - sql:
+            comment: At most one not closed conversation per customer (also protects against parallel "current" requests)
+            sql: >-
+              CREATE UNIQUE INDEX ux_conversation_customer_open ON conversation (employee_username)
+              WHERE deleted = false AND status <> 'CLOSED'
+        - createIndex:
+            tableName: conversation
+            indexName: ix_conversation_status_handed_off_at
+            columns:
+              - column:
+                  name: status
+              - column:
+                  name: handed_off_at
+
+  - changeSet:
+      id: 20261208-01-add-operator-messages
+      author: elnur.ahmadov
+      comment: Operators' replies and system notices are stored as chat messages
+      changes:
+        - sql:
+            sql: ALTER TABLE chat_message DROP CONSTRAINT ck_chat_message_role
+        - sql:
+            sql: >-
+              ALTER TABLE chat_message ADD CONSTRAINT ck_chat_message_role
+              CHECK (role IN ('USER', 'ASSISTANT', 'OPERATOR', 'SYSTEM'))
+        - setColumnRemarks:
+            tableName: chat_message
+            columnName: role
+            columnDataType: varchar(20)
+            remarks: Author of the message - USER (customer), ASSISTANT (AI), OPERATOR or SYSTEM (fixed notice, e.g. handoff)
+        - setColumnRemarks:
+            tableName: chat_message
+            columnName: content
+            columnDataType: text
+            remarks: Message text; customer messages are PII-masked
+        - addColumn:
+            tableName: chat_message
+            columns:
+              - column:
+                  name: operator_username
+                  type: varchar(100)
+                  remarks: Operator who wrote an OPERATOR message
+        - setColumnRemarks:
+            tableName: feedback
+            columnName: employee_username
+            columnDataType: varchar(100)
+            remarks: Customer id of the customer who gave the feedback (owner of the conversation)

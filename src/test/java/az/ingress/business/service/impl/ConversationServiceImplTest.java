@@ -7,28 +7,44 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import az.ingress.business.dto.ConversationResponse;
-import az.ingress.business.dto.CreateConversationRequest;
+import az.ingress.business.dto.RateConversationRequest;
+import az.ingress.business.guardrail.PiiMasker;
 import az.ingress.business.mapper.ConversationMapperImpl;
 import az.ingress.business.repository.ChatMessageRepository;
+import az.ingress.business.repository.ConversationRatingRepository;
 import az.ingress.business.repository.ConversationRepository;
-import az.ingress.core.configuration.ChatbotProperties;
+import az.ingress.business.service.AnswerRecord;
+import az.ingress.business.service.ChatTurn;
+import az.ingress.core.entity.ChatMessage;
+import az.ingress.core.entity.CloseReason;
 import az.ingress.core.entity.Conversation;
+import az.ingress.core.entity.ConversationStatus;
+import az.ingress.core.entity.MessageRole;
+import az.ingress.core.exception.ConversationClosedException;
 import az.ingress.core.exception.ConversationNotFoundException;
-import az.ingress.core.security.EmployeeContext;
+import az.ingress.core.exception.NotAiConversationException;
+import az.ingress.core.security.CustomerContext;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @ExtendWith(MockitoExtension.class)
 class ConversationServiceImplTest {
 
-    private static final EmployeeContext EMPLOYEE = new EmployeeContext("emp.one");
+    private static final Instant NOW = Instant.parse("2026-12-08T12:00:00Z");
+    private static final CustomerContext CUSTOMER = new CustomerContext("cust.one");
+    private static final AnswerRecord NOTICE = new AnswerRecord("Sualınız operatora yönləndirildi.", null, null, null, 5, List.of());
 
     @Mock
     private ConversationRepository conversationRepository;
@@ -36,55 +52,106 @@ class ConversationServiceImplTest {
     @Mock
     private ChatMessageRepository chatMessageRepository;
 
+    @Mock
+    private ConversationRatingRepository ratingRepository;
+
+    @Mock
+    private TransactionTemplate transactionTemplate;
+
     private ConversationServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        ChatbotProperties properties = new ChatbotProperties(
-                new ChatbotProperties.Rag(5, 0.5),
-                new ChatbotProperties.Chat(6),
-                new ChatbotProperties.Guardrail(500, 5),
-                new ChatbotProperties.Ingestion(500, 50, "INTERNAL", "bge-m3"),
-                new ChatbotProperties.Access(List.of("INTERNAL")));
-        service = new ConversationServiceImpl(conversationRepository, chatMessageRepository, new ConversationMapperImpl(), properties);
+        ConversationLifecycle lifecycle = new ConversationLifecycle(ConversationLifecycleTest.properties(), Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new ConversationServiceImpl(conversationRepository, chatMessageRepository, ratingRepository, new ConversationMapperImpl(),
+                ConversationLifecycleTest.properties(), lifecycle, new PiiMasker(), transactionTemplate);
     }
 
     @Test
-    void createAssignsCurrentEmployeeAsOwner() {
-        when(conversationRepository.saveAndFlush(any(Conversation.class))).thenAnswer(invocation -> invocation.getArgument(0));
+    void questionInExpiredConversationClosesItAndIsRejected() {
+        Conversation conversation = conversation(ConversationStatus.AI_ACTIVE, NOW.minusSeconds(60));
+        when(conversationRepository.findWithLockByIdAndEmployeeUsername(conversation.getId(), "cust.one"))
+                .thenReturn(Optional.of(conversation));
 
-        ConversationResponse response = service.create(EMPLOYEE, new CreateConversationRequest("Məzuniyyət"));
+        assertThatThrownBy(() -> service.startTurn(CUSTOMER, conversation.getId(), "Sual"))
+                .isInstanceOf(ConversationClosedException.class);
 
-        assertThat(response.title()).isEqualTo("Məzuniyyət");
-        verify(conversationRepository).saveAndFlush(org.mockito.ArgumentMatchers.argThat(c -> "emp.one".equals(c.getEmployeeUsername())));
+        assertThat(conversation.getStatus()).isEqualTo(ConversationStatus.CLOSED);
+        assertThat(conversation.getCloseReason()).isEqualTo(CloseReason.EXPIRED);
+        verify(chatMessageRepository, never()).save(any());
     }
 
     @Test
-    void createWithoutBodyHasNoTitle() {
-        when(conversationRepository.saveAndFlush(any(Conversation.class))).thenAnswer(invocation -> invocation.getArgument(0));
+    void questionInHandedOffConversationIsStoredForTheOperatorWithoutHistory() {
+        Conversation conversation = conversation(ConversationStatus.WAITING_OPERATOR, NOW.minus(Duration.ofDays(3)));
+        when(conversationRepository.findWithLockByIdAndEmployeeUsername(conversation.getId(), "cust.one"))
+                .thenReturn(Optional.of(conversation));
 
-        assertThat(service.create(EMPLOYEE, null).title()).isNull();
+        ChatTurn turn = service.startTurn(CUSTOMER, conversation.getId(), "Cavab gözləyirəm");
+
+        assertThat(turn.answeredByOperator()).isTrue();
+        assertThat(turn.history()).isEmpty();
+        assertThat(conversation.getLastCustomerMessageAt()).isEqualTo(NOW);
+        ArgumentCaptor<ChatMessage> saved = ArgumentCaptor.forClass(ChatMessage.class);
+        verify(chatMessageRepository).save(saved.capture());
+        assertThat(saved.getValue().getRole()).isEqualTo(MessageRole.USER);
+        verify(chatMessageRepository, never()).findByConversationIdAndRoleInOrderByCreatedAtDesc(any(), any(), any());
     }
 
     @Test
-    void deleteMarksConversationAsDeleted() {
-        UUID id = UUID.randomUUID();
-        Conversation conversation = new Conversation();
-        when(conversationRepository.findByIdAndEmployeeUsername(id, "emp.one")).thenReturn(Optional.of(conversation));
+    void conversationIsHandedOffOnlyOnce() {
+        Conversation conversation = conversation(ConversationStatus.AI_ACTIVE, NOW.plusSeconds(60));
+        when(conversationRepository.findWithLockById(conversation.getId())).thenReturn(Optional.of(conversation));
+        when(chatMessageRepository.saveAndFlush(any(ChatMessage.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        service.delete(EMPLOYEE, id);
+        Optional<ChatMessage> first = service.handOff(conversation.getId(), NOTICE);
+        Instant handedOffAt = conversation.getHandedOffAt();
+        conversation.setStatus(ConversationStatus.WITH_OPERATOR);
+        Optional<ChatMessage> second = service.handOff(conversation.getId(), NOTICE);
 
-        assertThat(conversation.isDeleted()).isTrue();
-        assertThat(conversation.getDeletedBy()).isEqualTo("emp.one");
-        assertThat(conversation.getDeletedAt()).isNotNull();
+        assertThat(first).hasValueSatisfying(m -> assertThat(m.getRole()).isEqualTo(MessageRole.SYSTEM));
+        assertThat(second).isPresent();
+        assertThat(handedOffAt).isEqualTo(NOW);
+        assertThat(conversation.getStatus()).isEqualTo(ConversationStatus.WITH_OPERATOR);
+        assertThat(conversation.getHandedOffAt()).isEqualTo(handedOffAt);
+    }
+
+    @Test
+    void closedConversationIsNotHandedOff() {
+        Conversation conversation = conversation(ConversationStatus.AI_ACTIVE, NOW.minusSeconds(60));
+        conversation.close(CloseReason.EXPIRED, NOW.minusSeconds(60), "system");
+        when(conversationRepository.findWithLockById(conversation.getId())).thenReturn(Optional.of(conversation));
+
+        assertThat(service.handOff(conversation.getId(), NOTICE)).isEmpty();
+        verify(chatMessageRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void handedOffConversationCannotBeRated() {
+        Conversation conversation = conversation(ConversationStatus.WITH_OPERATOR, NOW.plusSeconds(60));
+        when(conversationRepository.findWithLockByIdAndEmployeeUsername(conversation.getId(), "cust.one"))
+                .thenReturn(Optional.of(conversation));
+
+        assertThatThrownBy(() -> service.rate(CUSTOMER, conversation.getId(), new RateConversationRequest(5, null)))
+                .isInstanceOf(NotAiConversationException.class);
+        verify(ratingRepository, never()).saveAndFlush(any());
     }
 
     @Test
     void foreignOrMissingConversationIsNotFound() {
         UUID id = UUID.randomUUID();
-        when(conversationRepository.findByIdAndEmployeeUsername(id, "emp.one")).thenReturn(Optional.empty());
+        when(conversationRepository.findWithLockByIdAndEmployeeUsername(id, "cust.one")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.getMessages(EMPLOYEE, id)).isInstanceOf(ConversationNotFoundException.class);
+        assertThatThrownBy(() -> service.getMessages(CUSTOMER, id)).isInstanceOf(ConversationNotFoundException.class);
         verify(chatMessageRepository, never()).findAllByConversationIdOrderByCreatedAtAsc(any());
+    }
+
+    private static Conversation conversation(ConversationStatus status, Instant expiresAt) {
+        Conversation conversation = new Conversation();
+        conversation.setId(UUID.randomUUID());
+        conversation.setEmployeeUsername("cust.one");
+        conversation.setStatus(status);
+        conversation.setExpiresAt(expiresAt);
+        return conversation;
     }
 }

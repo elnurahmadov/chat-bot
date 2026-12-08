@@ -3,7 +3,7 @@ package az.ingress.entrypoint.controller.admin;
 import az.ingress.business.dto.DocumentResponse;
 import az.ingress.business.ingestion.DocumentIngestionService;
 import az.ingress.business.ingestion.DocumentIngestionService.UploadCommand;
-import az.ingress.core.security.EmployeeContext;
+import az.ingress.core.security.AdminContext;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -29,8 +29,8 @@ import static org.springframework.http.HttpStatus.NO_CONTENT;
 import static org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE;
 
 /**
- * Knowledge-base management. TODO: restrict to the KB_ADMIN role once authentication is integrated
- * (decisions.md O1) — until then any caller with the employee header can upload.
+ * Knowledge-base management. TODO: restrict to the admin role once authentication is integrated
+ * (decisions.md O1) — until then any caller with the temporary admin header can upload.
  */
 @RestController
 @RequestMapping("/api/v1/admin/documents")
@@ -45,7 +45,7 @@ public class DocumentAdminController {
     @Operation(summary = "Upload and index a document (PDF, DOCX, TXT, HTML, ...)",
         description = "Text is extracted, split into chunks, embedded and stored. Identical files are rejected (409).")
     public DocumentResponse upload(
-        @Parameter(hidden = true) EmployeeContext admin,
+        @Parameter(hidden = true) AdminContext admin,
         @RequestPart("file") MultipartFile file,
         @Parameter(description = "Title shown in citations; defaults to the file name")
         @RequestParam(required = false) @Size(max = 255) String title,
@@ -66,7 +66,7 @@ public class DocumentAdminController {
             + "from the old version. Returns 404 if the document is not active, 409 if the file is identical to an "
             + "active document.")
     public DocumentResponse uploadNewVersion(
-        @Parameter(hidden = true) EmployeeContext admin,
+        @Parameter(hidden = true) AdminContext admin,
         @Parameter(description = "Id of the active document to replace") @PathVariable UUID id,
         @RequestPart("file") MultipartFile file,
         @Parameter(description = "Title shown in citations; defaults to the old version's title")
@@ -85,14 +85,14 @@ public class DocumentAdminController {
     @Operation(summary = "Remove a document from answers",
         description = "Soft delete: the document row is kept (status REMOVED), its chunks are removed from the index. "
             + "Returns 404 if the document is not active.")
-    public void remove(@Parameter(hidden = true) EmployeeContext admin,
+    public void remove(@Parameter(hidden = true) AdminContext admin,
                        @Parameter(description = "Id of the active document") @PathVariable UUID id) {
         ingestionService.remove(admin, id);
     }
 
     @GetMapping
     @Operation(summary = "List active documents, newest first")
-    public List<DocumentResponse> list(@Parameter(hidden = true) EmployeeContext admin) {
+    public List<DocumentResponse> list(@Parameter(hidden = true) AdminContext admin) {
         return ingestionService.list();
     }
 }

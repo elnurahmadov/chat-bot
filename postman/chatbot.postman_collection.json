@@ -918,13 +918,14 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": "sample-vacation-policy.txt",
-                  "description": "PDF, DOCX, TXT, HTML, ... (max 20 MB). Select postman/sample-vacation-policy.txt or your own file."
+                  "src": "",
+                  "description": "PDF, DOCX, TXT, HTML, ... (max 20 MB). Select the document to upload."
                 },
                 {
                   "key": "title",
-                  "value": "NÜMUNƏ - Məzuniyyət qaydaları",
+                  "value": "",
                   "type": "text",
+                  "disabled": true,
                   "description": "Optional, defaults to the file name"
                 },
                 {
@@ -1028,7 +1029,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": "sample-vacation-policy.txt",
+                  "src": "",
                   "description": "The new version of the file"
                 },
                 {

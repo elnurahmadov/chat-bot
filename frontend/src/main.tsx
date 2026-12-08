@@ -1,4 +1,4 @@
-import { StrictMode, useState } from 'react';
+import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AdminScreen } from './admin/AdminScreen';
 import { adminIdentity, customerId, operatorIdentity, setCustomerId } from './api/identity';
@@ -66,8 +66,5 @@ function StaffGate({ label, identity, screen }: StaffGateProps) {
   );
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+// No <StrictMode>: in development it mounts every screen twice, so each initial API request was sent twice.
+createRoot(document.getElementById('root')!).render(<App />);

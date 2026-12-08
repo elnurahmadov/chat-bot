@@ -15,6 +15,12 @@ public class PromptTemplates {
      */
     public static final String NO_ANSWER_MARKER = "[[NO_ANSWER]]";
 
+    /**
+     * What the model replies (as defined in {@code system-prompt.st}) when the customer asks about the assistant itself;
+     * the backend answers with a fixed text instead.
+     */
+    public static final String ABOUT_ASSISTANT_MARKER = "[[ABOUT_ASSISTANT]]";
+
     private final Resource systemPrompt;
     private final Resource userPrompt;
     private final Resource classifySystemPrompt;
@@ -45,7 +51,8 @@ public class PromptTemplates {
     }
 
     /**
-     * Classification of a question no document matched: BANK_RELATED, NOT_BANK_RELATED or SMALL_TALK. No parameters.
+     * Classification of a question no document matched: BANK_RELATED, NOT_BANK_RELATED, SMALL_TALK or ABOUT_ASSISTANT.
+     * No parameters.
      */
     public Resource classifySystemPrompt() {
         return classifySystemPrompt;

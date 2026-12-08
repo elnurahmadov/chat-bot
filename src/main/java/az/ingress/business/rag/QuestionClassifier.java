@@ -34,6 +34,9 @@ public class QuestionClassifier {
      */
     static QuestionCategory parse(String output) {
         String label = output == null ? "" : output.strip().toUpperCase(Locale.ROOT);
+        if (label.contains(QuestionCategory.ABOUT_ASSISTANT.name())) {
+            return QuestionCategory.ABOUT_ASSISTANT;
+        }
         if (label.contains(QuestionCategory.NOT_BANK_RELATED.name())) {
             return QuestionCategory.NOT_BANK_RELATED;
         }

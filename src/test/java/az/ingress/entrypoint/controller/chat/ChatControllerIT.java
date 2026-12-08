@@ -47,8 +47,10 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 class ChatControllerIT extends AbstractIntegrationTest {
 
-    private static final String LLM_ANSWER = "İllik əsas məzuniyyət 21 təqvim günüdür.";
+    private static final String LLM_ANSWER = "Kəşbek kartla ödənişlərdə 2% təşkil edir.";
     private static final String HANDED_OFF = "Sualınız operatora yönləndirildi. Operatorlarımız iş vaxtı ərzində cavab verəcək.";
+    private static final String ABOUT_ASSISTANT = "Mən bankın virtual köməkçisiyəm. Bankın məhsulları, xidmətləri, tarifləri və "
+            + "prosedurları ilə bağlı suallarınıza cavab verirəm. Sualınızı yaza bilərsiniz.";
 
     @Autowired
     private MockMvc mockMvc;
@@ -63,10 +65,10 @@ class ChatControllerIT extends AbstractIntegrationTest {
 
     @Test
     void answersFromPublicDocumentWithoutShowingSources() throws Exception {
-        upload(mockMvc, "İllik əsas məzuniyyət 21 təqvim günüdür. " + UUID.randomUUID(), "Məzuniyyət qaydaları", "PUBLIC");
+        upload(mockMvc, "Kəşbek kartla ödənişlərdə 2% təşkil edir. " + UUID.randomUUID(), "Kəşbek qaydaları", "PUBLIC");
         String conversationId = currentConversationId(mockMvc, "it.chat.public");
 
-        ask(mockMvc, "it.chat.public", conversationId, "İllik məzuniyyət neçə gündür?")
+        ask(mockMvc, "it.chat.public", conversationId, "Kəşbek neçə faizdir?")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.conversationId").value(conversationId))
                 .andExpect(jsonPath("$.conversationStatus").value("AI_ACTIVE"))
@@ -79,8 +81,8 @@ class ChatControllerIT extends AbstractIntegrationTest {
         // The prompt carries the retrieved chunk inside DOCUMENTS and the question inside QUESTION
         ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
         verify(chatModel).call(prompt.capture());
-        assertThat(prompt.getValue().getUserMessage().getText()).contains("<<<DOCUMENTS", "İllik əsas məzuniyyət 21 təqvim günüdür",
-                "<<<QUESTION", "İllik məzuniyyət neçə gündür?");
+        assertThat(prompt.getValue().getUserMessage().getText()).contains("<<<DOCUMENTS", "Kəşbek kartla ödənişlərdə 2% təşkil edir",
+                "<<<QUESTION", "Kəşbek neçə faizdir?");
         assertThat(prompt.getValue().getSystemMessage().getText()).contains("Answer ONLY with information", "[[NO_ANSWER]]",
                 "NEVER name your sources");
         assertThat(prompt.getValue().getUserMessage().getText()).contains("must never appear in the answer");
@@ -100,23 +102,23 @@ class ChatControllerIT extends AbstractIntegrationTest {
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         String messages = mockMvc.perform(get("/api/v1/conversations/{id}/messages", conversationId).header(CUSTOMER_HEADER, "it.chat.public"))
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
-        assertThat(List.of(current, messages)).allSatisfy(body -> assertThat(body).doesNotContain("sources", "Məzuniyyət qaydaları"));
+        assertThat(List.of(current, messages)).allSatisfy(body -> assertThat(body).doesNotContain("sources", "Kəşbek qaydaları"));
 
         mockMvc.perform(get("/api/v1/conversations/{id}", conversationId).header(CUSTOMER_HEADER, "it.chat.public"))
-                .andExpect(jsonPath("$.title").value("İllik məzuniyyət neçə gündür?"));
+                .andExpect(jsonPath("$.title").value("Kəşbek neçə faizdir?"));
     }
 
     @Test
     void followUpQuestionSendsHistoryToModel() throws Exception {
-        upload(mockMvc, "Məzuniyyət ərizəsi HR sisteminə verilir. " + UUID.randomUUID(), "Məzuniyyət proseduru", "PUBLIC");
+        upload(mockMvc, "Kəşbek hər ayın sonunda karta köçürülür. " + UUID.randomUUID(), "Kəşbek proseduru", "PUBLIC");
         String conversationId = currentConversationId(mockMvc, "it.chat.followup");
-        askOk(mockMvc, "it.chat.followup", conversationId, "Məzuniyyət ərizəsi haraya verilir?");
+        askOk(mockMvc, "it.chat.followup", conversationId, "Kəşbek haraya köçürülür?");
 
-        askOk(mockMvc, "it.chat.followup", conversationId, "Bəs məzuniyyət üçün nə qədər əvvəl?");
+        askOk(mockMvc, "it.chat.followup", conversationId, "Bəs kəşbek nə vaxt köçürülür?");
 
         ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
         verify(chatModel, times(2)).call(prompts.capture());
-        assertThat(prompts.getAllValues().get(1).getInstructions().toString()).contains("Məzuniyyət ərizəsi haraya verilir?", LLM_ANSWER);
+        assertThat(prompts.getAllValues().get(1).getInstructions().toString()).contains("Kəşbek haraya köçürülür?", LLM_ANSWER);
     }
 
     @Test
@@ -152,6 +154,31 @@ class ChatControllerIT extends AbstractIntegrationTest {
         verify(chatModel).call(prompt.capture());
         assertThat(isClassification(prompt.getValue())).isTrue();
         assertThat(prompt.getValue().getUserMessage().getText()).contains("<<<MESSAGE", "2+2 neçədir?");
+    }
+
+    @Test
+    void questionAboutTheAssistantGetsFixedReplyWithoutHandoff() throws Exception {
+        stubModel(chatModel, LLM_ANSWER, "ABOUT_ASSISTANT");
+        String conversationId = currentConversationId(mockMvc, "it.chat.about");
+
+        ask(mockMvc, "it.chat.about", conversationId, "Sən hansı suallara cavab verə bilirsən?")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.conversationStatus").value("AI_ACTIVE"))
+                .andExpect(jsonPath("$.role").value("ASSISTANT"))
+                .andExpect(jsonPath("$.answer").value(ABOUT_ASSISTANT));
+    }
+
+    @Test
+    void aboutAssistantMarkerGetsFixedReplyWhenDocumentsMatched() throws Exception {
+        stubModel(chatModel, "[[ABOUT_ASSISTANT]]", "BANK_RELATED");
+        upload(mockMvc, "Kəşbek ödəniş məbləğindən hesablanır. " + UUID.randomUUID(), "Kəşbek hesablanması", null);
+        String conversationId = currentConversationId(mockMvc, "it.chat.about.marker");
+
+        ask(mockMvc, "it.chat.about.marker", conversationId, "Sən kəşbek haqqında hansı suallara cavab verirsən?")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.conversationStatus").value("AI_ACTIVE"))
+                .andExpect(jsonPath("$.role").value("ASSISTANT"))
+                .andExpect(jsonPath("$.answer").value(ABOUT_ASSISTANT));
     }
 
     @Test
@@ -202,10 +229,10 @@ class ChatControllerIT extends AbstractIntegrationTest {
     @Test
     void noAnswerMarkerHandsOffAndKeepsSourcesForAudit() throws Exception {
         stubModel(chatModel, "[[NO_ANSWER]]", "BANK_RELATED");
-        String documentId = upload(mockMvc, "Məzuniyyət pulu ayın sonunda ödənilir. " + UUID.randomUUID(), "Məzuniyyət pulu", "PUBLIC");
+        String documentId = upload(mockMvc, "Kəşbek ayın sonunda ödənilir. " + UUID.randomUUID(), "Kəşbek ödənişi", "PUBLIC");
         String conversationId = currentConversationId(mockMvc, "it.chat.marker");
 
-        ask(mockMvc, "it.chat.marker", conversationId, "Məzuniyyət zamanı kredit ödənişi təxirə salınırmı?")
+        ask(mockMvc, "it.chat.marker", conversationId, "Kəşbek kredit ödənişinə yönəldilə bilərmi?")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.conversationStatus").value("WAITING_OPERATOR"))
                 .andExpect(jsonPath("$.role").value("SYSTEM"))
@@ -219,7 +246,7 @@ class ChatControllerIT extends AbstractIntegrationTest {
         mockMvc.perform(get("/api/v1/operator/conversations/{id}/messages", conversationId).header(OPERATOR_HEADER, "it.operator"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[1].sources[*].documentId", hasItem(documentId)))
-                .andExpect(jsonPath("$[1].sources[*].title", hasItem("Məzuniyyət pulu")));
+                .andExpect(jsonPath("$[1].sources[*].title", hasItem("Kəşbek ödənişi")));
     }
 
     @Test
@@ -250,7 +277,7 @@ class ChatControllerIT extends AbstractIntegrationTest {
 
     @Test
     void answerIsSavedWhenSessionExpiresWhileItIsGenerated() throws Exception {
-        upload(mockMvc, "Məzuniyyət müddəti uzadıla bilər. " + UUID.randomUUID(), "Məzuniyyət uzadılması", "PUBLIC");
+        upload(mockMvc, "Kəşbek müddəti uzadıla bilər. " + UUID.randomUUID(), "Kəşbek müddəti", "PUBLIC");
         String conversationId = currentConversationId(mockMvc, "it.chat.slow");
         when(chatModel.getOptions()).thenReturn(ChatOptions.builder().build());
         when(chatModel.call(any(Prompt.class))).thenAnswer(invocation -> {
@@ -258,7 +285,7 @@ class ChatControllerIT extends AbstractIntegrationTest {
             return response(LLM_ANSWER);
         });
 
-        ask(mockMvc, "it.chat.slow", conversationId, "Məzuniyyət uzadıla bilərmi?")
+        ask(mockMvc, "it.chat.slow", conversationId, "Kəşbek müddəti uzadıla bilərmi?")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.answer").value(LLM_ANSWER));
 

@@ -43,16 +43,16 @@ class DocumentAdminControllerIT extends AbstractIntegrationTest {
 
     @Test
     void newVersionReplacesOldVersionInIndex() throws Exception {
-        String v1 = upload("Məzuniyyət qaydası, versiya 1. " + UUID.randomUUID(), "Məzuniyyət qaydaları", "HR");
+        String v1 = upload("Kəşbek qaydası, versiya 1. " + UUID.randomUUID(), "Kəşbek qaydaları", "HR");
 
         String body = mockMvc.perform(multipart(DOCUMENTS + "/{id}/versions", v1)
-                        .file(file("Məzuniyyət qaydası, versiya 2. " + UUID.randomUUID())).header(HEADER, ADMIN))
+                        .file(file("Kəşbek qaydası, versiya 2. " + UUID.randomUUID())).header(HEADER, ADMIN))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
                 .andExpect(jsonPath("$.version").value(2))
                 .andExpect(jsonPath("$.previousVersionId").value(v1))
                 // Metadata not given in the request is taken over from the old version
-                .andExpect(jsonPath("$.title").value("Məzuniyyət qaydaları"))
+                .andExpect(jsonPath("$.title").value("Kəşbek qaydaları"))
                 .andExpect(jsonPath("$.department").value("HR"))
                 .andExpect(jsonPath("$.language").value("az"))
                 .andExpect(jsonPath("$.chunkCount").value(1))
@@ -69,7 +69,7 @@ class DocumentAdminControllerIT extends AbstractIntegrationTest {
 
         // The old version is no longer active
         mockMvc.perform(multipart(DOCUMENTS + "/{id}/versions", v1)
-                        .file(file("Məzuniyyət qaydası, versiya 3. " + UUID.randomUUID())).header(HEADER, ADMIN))
+                        .file(file("Kəşbek qaydası, versiya 3. " + UUID.randomUUID())).header(HEADER, ADMIN))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("error.document.not-found"));
 
@@ -78,7 +78,7 @@ class DocumentAdminControllerIT extends AbstractIntegrationTest {
 
     @Test
     void newVersionIdenticalToActiveDocumentIsRejectedAndOldVersionStays() throws Exception {
-        String text = "Məzuniyyət eyni məzmun. " + UUID.randomUUID();
+        String text = "Kəşbek eyni məzmun. " + UUID.randomUUID();
         String v1 = upload(text, "Eyni məzmun", null);
 
         mockMvc.perform(multipart(DOCUMENTS + "/{id}/versions", v1).file(file(text)).header(HEADER, ADMIN))
@@ -92,7 +92,7 @@ class DocumentAdminControllerIT extends AbstractIntegrationTest {
 
     @Test
     void removedDocumentIsSoftDeletedAndLeavesIndex() throws Exception {
-        String id = upload("Məzuniyyət silinəcək sənəd. " + UUID.randomUUID(), "Silinəcək", null);
+        String id = upload("Kəşbek silinəcək sənəd. " + UUID.randomUUID(), "Silinəcək", null);
 
         remove(id);
 
@@ -112,13 +112,13 @@ class DocumentAdminControllerIT extends AbstractIntegrationTest {
         mockMvc.perform(delete(DOCUMENTS + "/{id}", unknown).header(HEADER, ADMIN))
                 .andExpect(status().isNotFound());
         mockMvc.perform(multipart(DOCUMENTS + "/{id}/versions", unknown)
-                        .file(file("Məzuniyyət. " + UUID.randomUUID())).header(HEADER, ADMIN))
+                        .file(file("Kəşbek. " + UUID.randomUUID())).header(HEADER, ADMIN))
                 .andExpect(status().isNotFound());
     }
 
     @Test
     void sameFileCannotBeUploadedTwice() throws Exception {
-        String text = "Məzuniyyət təkrar fayl. " + UUID.randomUUID();
+        String text = "Kəşbek təkrar fayl. " + UUID.randomUUID();
         String id = upload(text, "Birinci", null);
         mockMvc.perform(multipart(DOCUMENTS).file(file(text)).header(HEADER, ADMIN))
                 .andExpect(status().isConflict())
@@ -128,7 +128,7 @@ class DocumentAdminControllerIT extends AbstractIntegrationTest {
 
     @Test
     void uploadedDocumentsAreListedWithAccessLevel() throws Exception {
-        String id = ChatTestSupport.upload(mockMvc, "Məzuniyyət siyahı testi. " + UUID.randomUUID(), "Siyahı", "PUBLIC");
+        String id = ChatTestSupport.upload(mockMvc, "Kəşbek siyahı testi. " + UUID.randomUUID(), "Siyahı", "PUBLIC");
         mockMvc.perform(get(DOCUMENTS).header(HEADER, ADMIN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == '" + id + "')].accessLevel", contains("PUBLIC")));
@@ -144,10 +144,10 @@ class DocumentAdminControllerIT extends AbstractIntegrationTest {
     @Test
     void auditKeepsCitedChunkTextAfterDocumentIsRemoved() throws Exception {
         ChatTestSupport.stubModel(chatModel, "Cavab.", "BANK_RELATED");
-        String id = ChatTestSupport.upload(mockMvc, "Məzuniyyət audit sənədi. " + UUID.randomUUID(), "Audit", "PUBLIC");
+        String id = ChatTestSupport.upload(mockMvc, "Kəşbek audit sənədi. " + UUID.randomUUID(), "Audit", "PUBLIC");
         String conversationId = ChatTestSupport.currentConversationId(mockMvc, "it.audit");
 
-        String answer = ChatTestSupport.askOk(mockMvc, "it.audit", conversationId, "Məzuniyyət necə verilir?");
+        String answer = ChatTestSupport.askOk(mockMvc, "it.audit", conversationId, "Kəşbek necə verilir?");
         String messageId = JsonPath.read(answer, "$.messageId");
         remove(id);
 

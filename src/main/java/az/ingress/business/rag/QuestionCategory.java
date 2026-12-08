@@ -15,5 +15,9 @@ public enum QuestionCategory {
     /**
      * Greeting, thanks or goodbye — fixed polite reply.
      */
-    SMALL_TALK
+    SMALL_TALK,
+    /**
+     * About the assistant itself ("what can you answer?") — fixed reply on what the assistant helps with.
+     */
+    ABOUT_ASSISTANT
 }

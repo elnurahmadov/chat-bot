@@ -144,6 +144,7 @@ public class ChatServiceImpl implements ChatService {
         String fixedReplyKey = switch (classification.category()) {
             case NOT_BANK_RELATED -> "chat.not-bank-related";
             case SMALL_TALK -> "chat.small-talk";
+            case ABOUT_ASSISTANT -> "chat.about-assistant";
             case BANK_RELATED -> null;
         };
         AnswerRecord record = new AnswerRecord(fixedReplyKey == null ? message("chat.handed-off") : message(fixedReplyKey),
@@ -169,6 +170,12 @@ public class ChatServiceImpl implements ChatService {
         }
 
         String text = response == null || response.getResult() == null ? null : response.getResult().getOutput().getText();
+        if (response != null && text != null && text.contains(PromptTemplates.ABOUT_ASSISTANT_MARKER)) {
+            // A question about the assistant itself: the fixed reply, not built from the retrieved documents
+            Usage usage = response.getMetadata().getUsage();
+            return saveAnswer(turn, new AnswerRecord(message("chat.about-assistant"), response.getMetadata().getModel(),
+                usage.getPromptTokens(), usage.getCompletionTokens(), elapsedMs(start), List.of()));
+        }
         if (response == null || !StringUtils.hasText(text) || text.contains(PromptTemplates.NO_ANSWER_MARKER)) {
             Usage usage = response == null ? null : response.getMetadata().getUsage();
             return handOff(turn, new AnswerRecord(message("chat.handed-off"),

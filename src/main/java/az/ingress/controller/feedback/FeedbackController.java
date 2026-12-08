@@ -1,4 +1,4 @@
-package az.ingress.entrypoint.controller.feedback;
+package az.ingress.controller.feedback;
 
 import az.ingress.business.dto.FeedbackRequest;
 import az.ingress.business.dto.FeedbackResponse;

@@ -1,4 +1,4 @@
-package az.ingress.entrypoint.controller.chat;
+package az.ingress.controller.chat;
 
 import static az.ingress.ChatTestSupport.CUSTOMER_HEADER;
 import static az.ingress.ChatTestSupport.ask;

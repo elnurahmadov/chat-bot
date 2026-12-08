@@ -1,4 +1,4 @@
-package az.ingress.entrypoint.controller.feedback;
+package az.ingress.controller.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;

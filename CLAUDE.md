@@ -39,13 +39,11 @@ perform any actions (no tool calls that change state).
 Base package: `az.ingress`
 
 ```
-entrypoint/
-  controller/       REST endpoints (v1)
-    chat/           Customer: chat, current / new conversation, messages, rating
-    feedback/       "Was my answer helpful? Yes / No" on AI answers
-    operator/       Operator: queue, take / release, reply, close handed-off conversations
-    admin/          Knowledge-base management (upload, new version, delete documents), chat history
-  cron/             Scheduled jobs (ShedLock): source re-sync, stale-document cleanup, retention purge
+controller/         REST endpoints (v1)
+  chat/             Customer: chat, current / new conversation, messages, rating
+  feedback/         "Was my answer helpful? Yes / No" on AI answers
+  operator/         Operator: queue, take / release, reply, close handed-off conversations
+  admin/            Knowledge-base management (upload, new version, delete documents), chat history
 
 business/
   service/          Service interfaces (ChatService, ConversationService, FeedbackService, ...)
@@ -219,7 +217,7 @@ docker compose up -d postgres ollama
 Code-first: APIs are written by hand as `@RestController` classes. There is **no** hand-written OpenAPI spec file
 and no OpenAPI code generation — do not add `openapi/*.yaml` or the `org.openapi.generator` plugin.
 
-1. **Controller** — `entrypoint/controller/<area>/*Controller.java`, annotated `@RestController` +
+1. **Controller** — `controller/<area>/*Controller.java`, annotated `@RestController` +
    `@RequestMapping("/api/v1/...")`, `@RequiredArgsConstructor`. Thin: validate input (`@Valid`), resolve the
    current caller (customer / operator / admin context), delegate to the service, return DTOs. No business logic, no repository access.
    A controller depends **only on service interfaces**, never on an implementation class.

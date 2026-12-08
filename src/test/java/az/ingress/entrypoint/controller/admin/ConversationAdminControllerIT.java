@@ -42,7 +42,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class ConversationAdminControllerIT extends AbstractIntegrationTest {
 
     private static final String BASE = "/api/v1/admin/conversations";
-    private static final String LLM_ANSWER = "Məzuniyyət 21 gündür.";
+    private static final String LLM_ANSWER = "Kəşbek 2%-dir.";
 
     @Autowired
     private MockMvc mockMvc;
@@ -57,9 +57,9 @@ class ConversationAdminControllerIT extends AbstractIntegrationTest {
 
     @Test
     void historyShowsAiAnswersWithSourcesAndOperatorRepliesSeparately() throws Exception {
-        String documentId = upload(mockMvc, "Məzuniyyət 21 gündür. " + UUID.randomUUID(), "Məzuniyyət", "PUBLIC");
+        String documentId = upload(mockMvc, "Kəşbek 2%-dir. " + UUID.randomUUID(), "Kəşbek", "PUBLIC");
         String id = currentConversationId(mockMvc, "it.adm.flow");
-        askOk(mockMvc, "it.adm.flow", id, "Məzuniyyət neçə gündür?");
+        askOk(mockMvc, "it.adm.flow", id, "Kəşbek neçə faizdir?");
         askOk(mockMvc, "it.adm.flow", id, "Kredit kartının limiti necə artırılır?");
         mockMvc.perform(post("/api/v1/operator/conversations/{id}/take", id).header(OPERATOR_HEADER, "it.adm.op"))
                 .andExpect(status().isOk());
@@ -167,13 +167,13 @@ class ConversationAdminControllerIT extends AbstractIntegrationTest {
 
     @Test
     void negativeFeedbackFilterFindsConversationAndMarksTheAnswer() throws Exception {
-        upload(mockMvc, "Məzuniyyət 21 gündür. " + UUID.randomUUID(), "Məzuniyyət", null);
+        upload(mockMvc, "Kəşbek 2%-dir. " + UUID.randomUUID(), "Kəşbek", null);
         Map<String, Integer> before = filterCounts();
         String disliked = currentConversationId(mockMvc, "it.adm.down");
-        String answer = askOk(mockMvc, "it.adm.down", disliked, "Məzuniyyət neçə gündür?");
+        String answer = askOk(mockMvc, "it.adm.down", disliked, "Kəşbek neçə faizdir?");
         feedback("it.adm.down", JsonPath.read(answer, "$.messageId"), "DOWN");
         String liked = currentConversationId(mockMvc, "it.adm.up");
-        feedback("it.adm.up", JsonPath.read(askOk(mockMvc, "it.adm.up", liked, "Məzuniyyət neçə gündür?"), "$.messageId"), "UP");
+        feedback("it.adm.up", JsonPath.read(askOk(mockMvc, "it.adm.up", liked, "Kəşbek neçə faizdir?"), "$.messageId"), "UP");
 
         assertThat(filterCounts().get("negativeFeedback")).isEqualTo(before.get("negativeFeedback") + 1);
         assertThat(listIds("NEGATIVE_FEEDBACK")).contains(disliked).doesNotContain(liked);

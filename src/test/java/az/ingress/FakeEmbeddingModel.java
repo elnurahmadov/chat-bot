@@ -11,13 +11,13 @@ import org.springframework.ai.embedding.EmbeddingResponse;
 
 /**
  * Deterministic embeddings for tests (no model server). Texts mentioning {@value #TOPIC} share one direction, texts
- * mentioning {@value #MORTGAGE_TOPIC} another; every other text gets its own direction from its hash — so "vacation"
- * questions find "vacation" chunks, and other questions find nothing (customers search every document, so an unrelated
+ * mentioning {@value #MORTGAGE_TOPIC} another; every other text gets its own direction from its hash — so "cashback"
+ * questions find "cashback" chunks, and other questions find nothing (customers search every document, so an unrelated
  * document of another test must not match).
  */
 public class FakeEmbeddingModel implements EmbeddingModel {
 
-    public static final String TOPIC = "məzuniyyət";
+    public static final String TOPIC = "kəşbek";
 
     /**
      * A topic only one test uses, so its documents are surely within top-k.

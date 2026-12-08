@@ -23,7 +23,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 /**
  * Shared helpers of the integration tests: the mocked model and calls of the customer / admin APIs.
- * Questions mentioning {@link FakeEmbeddingModel#TOPIC} find the uploaded "məzuniyyət" documents; all other questions
+ * Questions mentioning {@link FakeEmbeddingModel#TOPIC} find the uploaded "kəşbek" documents; all other questions
  * find no document and go to the classifier.
  */
 public final class ChatTestSupport {

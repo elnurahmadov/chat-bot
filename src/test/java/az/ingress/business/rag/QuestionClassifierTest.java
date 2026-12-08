@@ -14,7 +14,9 @@ class QuestionClassifierTest {
         "NOT_BANK_RELATED, NOT_BANK_RELATED",
         "SMALL_TALK, SMALL_TALK",
         "'  not_bank_related.  ', NOT_BANK_RELATED",
-        "'Label: SMALL_TALK', SMALL_TALK"
+        "'Label: SMALL_TALK', SMALL_TALK",
+        "ABOUT_ASSISTANT, ABOUT_ASSISTANT",
+        "' about_assistant ', ABOUT_ASSISTANT"
     })
     void readsTheLabel(String output, QuestionCategory expected) {
         assertThat(QuestionClassifier.parse(output)).isEqualTo(expected);

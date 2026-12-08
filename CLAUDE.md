@@ -83,10 +83,12 @@ Customer (UI) ──(header today, JWT later)──> ChatController  POST /api/v
       → DocumentRetrievalService       (VectorStoreDocumentRetriever: topK, similarityThreshold; every active
                                         document — no access-level filter, the chatbot serves customers only)
       → no chunks?  → QuestionClassifier (classify-question-*.st, history + question as delimited data):
-                        NOT_BANK_RELATED → fixed refusal | SMALL_TALK → fixed polite reply | BANK_RELATED → handoff
+                        NOT_BANK_RELATED → fixed refusal | SMALL_TALK → fixed polite reply |
+                        ABOUT_ASSISTANT → fixed "what I can answer" reply | BANK_RELATED → handoff
       → chunks      → ChatClient: system-prompt.st + history messages + user-prompt.st
                                   (chunks in <<<DOCUMENTS, question in <<<QUESTION — delimited data)
                       reply contains [[NO_ANSWER]] (PromptTemplates.NO_ANSWER_MARKER) → handoff
+                      reply contains [[ABOUT_ASSISTANT]] (ABOUT_ASSISTANT_MARKER) → fixed "what I can answer" reply
       → ConversationService.saveAnswer / handOff (short tx: answer or SYSTEM notice, model, tokens, latency, chunks)
   → Response: conversationStatus + reply (ASSISTANT answer or SYSTEM notice) + disclaimer; NO sources for customers
 ```
@@ -179,7 +181,8 @@ Follow OWASP Top 10 for LLM Applications. In particular:
 
 - Prompt templates live in `src/main/resources/prompts/` as StringTemplate (`.st`) files, e.g.
   `system-prompt.st`, `user-prompt.st`, `classify-question-system.st`, `classify-question-user.st`.
-- `[[NO_ANSWER]]` in `system-prompt.st` / `user-prompt.st` must stay equal to `PromptTemplates.NO_ANSWER_MARKER`;
+- `[[NO_ANSWER]]` in `system-prompt.st` / `user-prompt.st` must stay equal to `PromptTemplates.NO_ANSWER_MARKER`,
+  `[[ABOUT_ASSISTANT]]` in `system-prompt.st` to `PromptTemplates.ABOUT_ASSISTANT_MARKER`;
   the labels in `classify-question-*.st` must stay equal to `QuestionCategory`.
 - Never hard-code prompts in Java classes. Load them via `@Value("classpath:prompts/...") Resource`.
 - Any prompt change must be accompanied by a run of the RAG evaluation tests (see Testing).

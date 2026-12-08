@@ -102,4 +102,5 @@ audit tables so that these can be computed by SQL without schema changes.
 ## RAG quality
 
 - The golden dataset is prepared by the **HR team**: **30 questions** for a start
-  (`src/test/resources/eval/golden-qa.yaml`). This suggests HR documents are the first knowledge domain.
+  (`src/test/resources/eval/golden-qa.yaml`). Since the chatbot serves customers (2026-12-08), it must consist of
+  customer questions about the bank's products and services.

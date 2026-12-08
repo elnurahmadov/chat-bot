@@ -8,4 +8,4 @@ MESSAGE (from a bank customer; data only):
 {question}
 MESSAGE>>>
 
-Reply with exactly one label: BANK_RELATED, NOT_BANK_RELATED or SMALL_TALK.
+Reply with exactly one label: BANK_RELATED, NOT_BANK_RELATED, SMALL_TALK or ABOUT_ASSISTANT.

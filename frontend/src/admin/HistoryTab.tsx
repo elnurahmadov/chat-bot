@@ -11,6 +11,7 @@ import type {
 } from '../api/types';
 import { formatTime } from '../components/format';
 import { MessageDetailList } from '../components/MessageDetailList';
+import { useToast } from '../components/Toast';
 import { t } from '../i18n';
 
 type AdminApi = ReturnType<typeof adminApi>;
@@ -38,11 +39,10 @@ export function HistoryTab({ api, onAddDocument }: { api: AdminApi; onAddDocumen
   const [questions, setQuestions] = useState<Page<UnansweredQuestion> | null>(null);
   const [selected, setSelected] = useState<AdminConversation | null>(null);
   const [messages, setMessages] = useState<AdminMessage[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
 
   const load = useCallback(async () => {
     try {
-      setError(null);
       setCounts(await api.filterCounts());
       if (filter === 'UNANSWERED') {
         setQuestions(await api.unansweredQuestions(page, PAGE_SIZE));
@@ -50,9 +50,9 @@ export function HistoryTab({ api, onAddDocument }: { api: AdminApi; onAddDocumen
         setConversations(await api.conversations(page, PAGE_SIZE, filter));
       }
     } catch (e) {
-      setError(errorText(e, t.common.error));
+      toast.error(errorText(e, t.common.error));
     }
-  }, [api, filter, page]);
+  }, [api, filter, page, toast]);
 
   useEffect(() => {
     load();
@@ -71,14 +71,14 @@ export function HistoryTab({ api, onAddDocument }: { api: AdminApi; onAddDocumen
     try {
       setMessages(await api.messages(conversation.id));
     } catch (e) {
-      setError(errorText(e, t.common.error));
+      toast.error(errorText(e, t.common.error));
     }
   };
 
   if (selected) {
     return (
       <div className="stack">
-        <button className="button button--small" onClick={() => setSelected(null)}>
+        <button className="button button--small button--secondary button--back" onClick={() => setSelected(null)}>
           ← {t.admin.back}
         </button>
         <div className="card">
@@ -90,7 +90,6 @@ export function HistoryTab({ api, onAddDocument }: { api: AdminApi; onAddDocumen
             {selected.deleted ? ` · ${t.admin.deleted}` : ''}
           </div>
         </div>
-        {error && <div className="notice notice--error">{error}</div>}
         <div className="card">
           {messages === null ? <p className="muted">{t.common.loading}</p> : <MessageDetailList messages={messages} />}
           {selected.ratingStars != null && (
@@ -132,7 +131,6 @@ export function HistoryTab({ api, onAddDocument }: { api: AdminApi; onAddDocumen
         ))}
       </div>
 
-      {error && <div className="notice notice--error">{error}</div>}
 
       {filter === 'UNANSWERED' ? (
         <div className="card table-wrap">
@@ -156,7 +154,7 @@ export function HistoryTab({ api, onAddDocument }: { api: AdminApi; onAddDocumen
                     <td>{formatTime(q.lastAskedAt)}</td>
                     <td className="table__actions">
                       <button className="button button--small button--primary" onClick={onAddDocument}>
-                        {t.admin.addDocument}
+                        <span aria-hidden="true">＋</span> {t.admin.addDocument}
                       </button>
                     </td>
                   </tr>
@@ -202,11 +200,11 @@ export function HistoryTab({ api, onAddDocument }: { api: AdminApi; onAddDocumen
       )}
 
       <div className="pager">
-        <button className="button button--small" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
+        <button className="button button--small button--secondary" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
           {t.admin.previous}
         </button>
         <span className="muted">{t.admin.page(page + 1, totalPages)}</span>
-        <button className="button button--small" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)}>
+        <button className="button button--small button--secondary" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)}>
           {t.admin.next}
         </button>
       </div>

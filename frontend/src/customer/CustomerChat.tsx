@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import { customerApi } from '../api/customer';
 import { ApiError, errorText } from '../api/http';
 import type { ChatMessage, Conversation, CurrentConversation } from '../api/types';
+import { useToast } from '../components/Toast';
 import { usePolling } from '../hooks/usePolling';
 import { t } from '../i18n';
 import { RatingPanel } from './RatingPanel';
@@ -28,11 +29,12 @@ export function CustomerChat({ customerId }: { customerId: string }) {
   const [data, setData] = useState<CurrentConversation | null>(null);
   const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
   const [question, setQuestion] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  // Only a failed first load is shown in place of the chat; every other error is a short-lived notification
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [answeredFeedback, setAnsweredFeedback] = useState<Set<string>>(new Set());
   const [ratingOpen, setRatingOpen] = useState(false);
-  const [thanks, setThanks] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
+  const toast = useToast();
 
   const conversation = data?.conversation;
   const status = conversation?.status;
@@ -41,15 +43,14 @@ export function CustomerChat({ customerId }: { customerId: string }) {
   const resetSession = () => {
     setAnsweredFeedback(new Set());
     setRatingOpen(false);
-    setThanks(false);
-    setError(null);
   };
 
   const load = useCallback(async () => {
     try {
       setData(await api.openCurrent());
+      setLoadError(null);
     } catch (e) {
-      setError(errorText(e, t.common.error));
+      setLoadError(errorText(e, t.common.error));
     }
   }, [api]);
 
@@ -90,7 +91,7 @@ export function CustomerChat({ customerId }: { customerId: string }) {
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [data?.messages.length, pendingQuestion, ratingOpen, thanks]);
+  }, [data?.messages.length, pendingQuestion, ratingOpen]);
 
   const send = async (event?: FormEvent) => {
     event?.preventDefault();
@@ -99,13 +100,12 @@ export function CustomerChat({ customerId }: { customerId: string }) {
       return;
     }
     setQuestion('');
-    setError(null);
     setPendingQuestion(text);
     try {
       await api.ask(conversation.id, text);
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 409)) {
-        setError(errorText(e, t.common.error));
+        toast.error(errorText(e, t.common.error));
         setQuestion(text);
       }
     } finally {
@@ -129,7 +129,7 @@ export function CustomerChat({ customerId }: { customerId: string }) {
         setRatingOpen(true);
       }
     } catch (e) {
-      setError(errorText(e, t.common.error));
+      toast.error(errorText(e, t.common.error));
       await refresh();
     }
   };
@@ -141,9 +141,9 @@ export function CustomerChat({ customerId }: { customerId: string }) {
     try {
       await api.rate(conversation.id, stars, comment);
       setRatingOpen(false);
-      setThanks(true);
+      toast.success(t.customer.thanks);
     } catch (e) {
-      setError(errorText(e, t.common.error));
+      toast.error(errorText(e, t.common.error));
     }
     await refresh();
   };
@@ -156,7 +156,7 @@ export function CustomerChat({ customerId }: { customerId: string }) {
       if (e instanceof ApiError && e.status === 409) {
         await load();
       } else {
-        setError(errorText(e, t.common.error));
+        toast.error(errorText(e, t.common.error));
       }
     }
   };
@@ -166,7 +166,7 @@ export function CustomerChat({ customerId }: { customerId: string }) {
       <div className="chat">
         <header className="chat__header">{t.customer.title}</header>
         <div className="chat__messages">
-          <p className="muted center">{error ?? t.common.loading}</p>
+          <p className="muted center">{loadError ?? t.common.loading}</p>
         </div>
       </div>
     );
@@ -198,16 +198,14 @@ export function CustomerChat({ customerId }: { customerId: string }) {
         )}
 
         {ratingOpen && status === 'AI_ACTIVE' && <RatingPanel onSubmit={rate} />}
-        {thanks && <div className="notice notice--success">{t.customer.thanks}</div>}
-        {error && <div className="notice notice--error">{error}</div>}
         <div ref={bottom} />
       </main>
 
       {status === 'CLOSED' ? (
         <footer className="chat__closed">
           <p>{closedText(conversation)}</p>
-          <button className="button button--primary" onClick={startNew}>
-            {t.customer.newConversation}
+          <button className="button button--primary button--block" onClick={startNew}>
+            <span aria-hidden="true">＋</span> {t.customer.newConversation}
           </button>
         </footer>
       ) : (
@@ -259,11 +257,11 @@ function MessageView({ message, feedback, onFeedback }: MessageViewProps) {
           {feedback && (
             <span className="feedback">
               <span>{t.customer.helpful}</span>
-              <button type="button" className="button button--small" onClick={() => onFeedback(true)}>
-                {t.customer.yes}
+              <button type="button" className="button button--small button--positive" onClick={() => onFeedback(true)}>
+                <span aria-hidden="true">✓</span> {t.customer.yes}
               </button>
-              <button type="button" className="button button--small" onClick={() => onFeedback(false)}>
-                {t.customer.no}
+              <button type="button" className="button button--small button--negative" onClick={() => onFeedback(false)}>
+                <span aria-hidden="true">✕</span> {t.customer.no}
               </button>
             </span>
           )}

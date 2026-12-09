@@ -3,6 +3,7 @@ import type { adminApi, DocumentFields } from '../api/admin';
 import { errorText } from '../api/http';
 import type { DocumentInfo } from '../api/types';
 import { formatTime } from '../components/format';
+import { useToast } from '../components/Toast';
 import { t } from '../i18n';
 
 type AdminApi = ReturnType<typeof adminApi>;
@@ -14,16 +15,16 @@ const LANGUAGES = ['az', 'ru', 'en'];
  */
 export function DocumentsTab({ api }: { api: AdminApi }) {
   const [documents, setDocuments] = useState<DocumentInfo[]>([]);
-  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
   const [versionFor, setVersionFor] = useState<DocumentInfo | null>(null);
+  const toast = useToast();
 
   const load = useCallback(async () => {
     try {
       setDocuments(await api.documents());
     } catch (e) {
-      setMessage({ text: errorText(e, t.common.error), error: true });
+      toast.error(errorText(e, t.common.error));
     }
-  }, [api]);
+  }, [api, toast]);
 
   useEffect(() => {
     load();
@@ -32,11 +33,11 @@ export function DocumentsTab({ api }: { api: AdminApi }) {
   const upload = async (file: File, fields: DocumentFields) => {
     try {
       await api.upload(file, fields);
-      setMessage({ text: t.admin.uploaded, error: false });
+      toast.success(t.admin.uploaded);
       await load();
       return true;
     } catch (e) {
-      setMessage({ text: errorText(e, t.common.error), error: true });
+      toast.error(errorText(e, t.common.error));
       return false;
     }
   };
@@ -47,12 +48,12 @@ export function DocumentsTab({ api }: { api: AdminApi }) {
     }
     try {
       await api.uploadNewVersion(versionFor.id, file, fields);
-      setMessage({ text: t.admin.uploaded, error: false });
+      toast.success(t.admin.uploaded);
       setVersionFor(null);
       await load();
       return true;
     } catch (e) {
-      setMessage({ text: errorText(e, t.common.error), error: true });
+      toast.error(errorText(e, t.common.error));
       return false;
     }
   };
@@ -63,17 +64,15 @@ export function DocumentsTab({ api }: { api: AdminApi }) {
     }
     try {
       await api.remove(document.id);
-      setMessage({ text: t.admin.removed, error: false });
+      toast.success(t.admin.removed);
       await load();
     } catch (e) {
-      setMessage({ text: errorText(e, t.common.error), error: true });
+      toast.error(errorText(e, t.common.error));
     }
   };
 
   return (
     <div className="stack">
-      {message && <div className={message.error ? 'notice notice--error' : 'notice notice--success'}>{message.text}</div>}
-
       <DocumentForm title={t.admin.upload} submitText={t.admin.upload} isNew onSubmit={upload} />
 
       {versionFor && (
@@ -113,11 +112,11 @@ export function DocumentsTab({ api }: { api: AdminApi }) {
                   <td>{d.uploadedBy}</td>
                   <td>{formatTime(d.createdAt)}</td>
                   <td className="table__actions">
-                    <button className="button button--small" onClick={() => setVersionFor(d)}>
-                      {t.admin.newVersion}
+                    <button className="button button--small button--secondary" onClick={() => setVersionFor(d)}>
+                      <span aria-hidden="true">⟳</span> {t.admin.newVersion}
                     </button>
                     <button className="button button--small button--danger" onClick={() => remove(d)}>
-                      {t.admin.remove}
+                      <span aria-hidden="true">🗑</span> {t.admin.remove}
                     </button>
                   </td>
                 </tr>
@@ -201,7 +200,7 @@ function DocumentForm({ title, submitText, note, isNew, onSubmit, onCancel }: Fo
           {sending ? t.common.loading : submitText}
         </button>
         {onCancel && (
-          <button type="button" className="button" onClick={onCancel}>
+          <button type="button" className="button button--secondary" onClick={onCancel}>
             {t.common.cancel}
           </button>
         )}

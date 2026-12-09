@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { AdminScreen } from './admin/AdminScreen';
 import { adminIdentity, customerId, operatorIdentity, setCustomerId } from './api/identity';
 import { IdentityGate } from './components/IdentityGate';
+import { ToastProvider } from './components/Toast';
 import { CustomerChat } from './customer/CustomerChat';
 import { t } from './i18n';
 import { OperatorScreen } from './operator/OperatorScreen';
@@ -67,4 +68,8 @@ function StaffGate({ label, identity, screen }: StaffGateProps) {
 }
 
 // No <StrictMode>: in development it mounts every screen twice, so each initial API request was sent twice.
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(
+  <ToastProvider>
+    <App />
+  </ToastProvider>,
+);

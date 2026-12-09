@@ -23,7 +23,7 @@ export function AdminScreen({ username, onLogout }: { username: string; onLogout
           </button>
         </nav>
         <span className="muted">{username}</span>
-        <button className="button button--small" onClick={onLogout}>
+        <button className="button button--small button--secondary" onClick={onLogout}>
           {t.identity.logout}
         </button>
       </header>

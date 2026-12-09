@@ -4,6 +4,7 @@ import { operatorApi } from '../api/operator';
 import type { MessageDetail, OperatorConversation } from '../api/types';
 import { formatTime } from '../components/format';
 import { MessageDetailList } from '../components/MessageDetailList';
+import { useToast } from '../components/Toast';
 import { usePolling } from '../hooks/usePolling';
 import { t } from '../i18n';
 
@@ -28,13 +29,16 @@ export function OperatorScreen({ username, onLogout }: { username: string; onLog
   const [messages, setMessages] = useState<MessageDetail[]>([]);
   const [reply, setReply] = useState('');
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const toast = useToast();
 
-  const deselect = (text: string | null) => {
+  /** Leaves the selected conversation; the reason, if any, is shown as a short-lived notification. */
+  const deselect = (text: string | null, kind: 'error' | 'success' = 'error') => {
     setSelected(null);
     setMessages([]);
     setReply('');
-    setNotice(text);
+    if (text) {
+      toast[kind](text);
+    }
   };
 
   const loadLists = useCallback(async () => {
@@ -43,9 +47,9 @@ export function OperatorScreen({ username, onLogout }: { username: string; onLog
       setWaiting(w);
       setMine(m);
     } catch (e) {
-      setNotice(errorText(e, t.common.error));
+      toast.error(errorText(e, t.common.error));
     }
-  }, [api]);
+  }, [api, toast]);
 
   const loadMessages = useCallback(async () => {
     if (!selected) {
@@ -65,7 +69,6 @@ export function OperatorScreen({ username, onLogout }: { username: string; onLog
   usePolling(loadMessages, MESSAGES_POLL_MS, selected !== null);
 
   const select = (conversation: OperatorConversation, own: boolean) => {
-    setNotice(null);
     setReply('');
     setMessages([]);
     setSelected({ id: conversation.id, own });
@@ -88,7 +91,7 @@ export function OperatorScreen({ username, onLogout }: { username: string; onLog
       try {
         await api.take(selected.id);
         setSelected({ id: selected.id, own: true });
-        setNotice(null);
+        toast.success(t.operator.taken);
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) {
           setWaiting((list) => list.filter((c) => c.id !== selected.id));
@@ -96,7 +99,7 @@ export function OperatorScreen({ username, onLogout }: { username: string; onLog
         } else if (e instanceof ApiError && e.status === 404) {
           deselect(t.operator.notAvailable);
         } else {
-          setNotice(errorText(e, t.common.error));
+          toast.error(errorText(e, t.common.error));
         }
       }
       await loadLists();
@@ -109,7 +112,7 @@ export function OperatorScreen({ username, onLogout }: { username: string; onLog
       }
       try {
         await api.release(selected.id);
-        deselect(null);
+        deselect(t.operator.released, 'success');
       } catch (e) {
         deselect(errorText(e, t.operator.notAvailable));
       }
@@ -123,7 +126,7 @@ export function OperatorScreen({ username, onLogout }: { username: string; onLog
       }
       try {
         await api.close(selected.id);
-        deselect(t.operator.closedNotice);
+        deselect(t.operator.closedNotice, 'success');
       } catch (e) {
         deselect(errorText(e, t.operator.notAvailable));
       }
@@ -149,7 +152,7 @@ export function OperatorScreen({ username, onLogout }: { username: string; onLog
           deselect(t.operator.notAvailable);
           await loadLists();
         } else {
-          setNotice(errorText(e, t.common.error));
+          toast.error(errorText(e, t.common.error));
         }
       }
     });
@@ -162,7 +165,7 @@ export function OperatorScreen({ username, onLogout }: { username: string; onLog
       <header className="workspace__header">
         <h1>{t.operator.title}</h1>
         <span className="muted">{username}</span>
-        <button className="button button--small" onClick={onLogout}>
+        <button className="button button--small button--secondary" onClick={onLogout}>
           {t.identity.logout}
         </button>
       </header>
@@ -179,7 +182,6 @@ export function OperatorScreen({ username, onLogout }: { username: string; onLog
         </aside>
 
         <section className="panel">
-          {notice && <div className="notice notice--error">{notice}</div>}
           {!selected ? (
             <p className="muted center">{t.operator.selectConversation}</p>
           ) : (
@@ -194,16 +196,16 @@ export function OperatorScreen({ username, onLogout }: { username: string; onLog
                 <div className="panel__actions">
                   {selected.own ? (
                     <>
-                      <button className="button" disabled={busy} onClick={release}>
-                        {t.operator.release}
+                      <button className="button button--secondary" disabled={busy} onClick={release}>
+                        <span aria-hidden="true">↩</span> {t.operator.release}
                       </button>
                       <button className="button button--danger" disabled={busy} onClick={close}>
-                        {t.operator.closeConversation}
+                        <span aria-hidden="true">✕</span> {t.operator.closeConversation}
                       </button>
                     </>
                   ) : (
                     <button className="button button--primary" disabled={busy} onClick={take}>
-                      {t.operator.take}
+                      <span aria-hidden="true">✋</span> {t.operator.take}
                     </button>
                   )}
                 </div>

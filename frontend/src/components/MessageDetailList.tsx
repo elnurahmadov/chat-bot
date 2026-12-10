@@ -3,7 +3,7 @@ import { t } from '../i18n';
 import { formatTime } from './format';
 
 /** Marks only the admin chat history sends; the operator screen has none. */
-type MarkedMessage = MessageDetail & { unansweredByAi?: boolean; negativeFeedback?: boolean };
+type MarkedMessage = MessageDetail & { unansweredByAi?: boolean; negativeFeedback?: boolean; negativeFeedbackComment?: string | null };
 
 /**
  * A conversation as operators and admins see it: who wrote each message, AI sources, operator replies set apart.
@@ -35,6 +35,11 @@ export function MessageDetailList({ messages }: { messages: MarkedMessage[] }) {
             {message.unansweredByAi && <div className="detail__mark detail__mark--unanswered">{t.admin.unansweredMark}</div>}
             {message.negativeFeedback && <div className="detail__mark detail__mark--negative">{t.admin.negativeMark}</div>}
             <div className="detail__content">{message.content}</div>
+            {message.negativeFeedbackComment && (
+              <div className="detail__feedback-comment">
+                <span className="detail__mark--negative">{t.admin.negativeComment}:</span> {message.negativeFeedbackComment}
+              </div>
+            )}
             {message.sources.length > 0 && (
               <div className="detail__sources">
                 <span className="muted">{t.operator.sources}:</span>

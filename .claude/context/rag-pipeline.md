@@ -7,8 +7,9 @@
 > `NOT_BANK_RELATED` → fixed refusal, `SMALL_TALK` → fixed polite reply, `BANK_RELATED` → handoff to operators;
 > chunks → LLM answer, or `[[NO_ANSWER]]` → handoff. After the handoff the AI is no longer called in that
 > conversation. The diagram below is the original design.
-> Classification: questions about the bank's internal matters for employees (business trips, salaries,
-> HR rules) are `NOT_BANK_RELATED` — the chat serves customers. Questions about the assistant itself ("what can you
+> Classification (prompt knows only customers, no employee rules): not about the customer's banking → `NOT_BANK_RELATED`;
+> so is the amount or date of the customer's own salary ("maaşım nə qədərdir?"): only the employer knows it. A salary
+> card or a salary that did not reach the account stays `BANK_RELATED`. Questions about the assistant itself ("what can you
 > answer?") get the fixed reply `chat.about-assistant`, never a handoff: the classifier labels them `ABOUT_ASSISTANT`,
 > and when documents matched the answer model replies `[[ABOUT_ASSISTANT]]` (`PromptTemplates.ABOUT_ASSISTANT_MARKER`).
 

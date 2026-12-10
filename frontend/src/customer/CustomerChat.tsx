@@ -5,6 +5,7 @@ import type { ChatMessage, Conversation, CurrentConversation } from '../api/type
 import { useToast } from '../components/Toast';
 import { usePolling } from '../hooks/usePolling';
 import { t } from '../i18n';
+import { NegativeFeedbackPanel } from './NegativeFeedbackPanel';
 import { RatingPanel } from './RatingPanel';
 
 const POLL_MS = 5000;
@@ -33,6 +34,8 @@ export function CustomerChat({ customerId }: { customerId: string }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [answeredFeedback, setAnsweredFeedback] = useState<Set<string>>(new Set());
   const [ratingOpen, setRatingOpen] = useState(false);
+  /** Answer the customer said "Xeyr" to: the comment panel is open for it. */
+  const [commentFor, setCommentFor] = useState<string | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const toast = useToast();
 
@@ -43,6 +46,7 @@ export function CustomerChat({ customerId }: { customerId: string }) {
   const resetSession = () => {
     setAnsweredFeedback(new Set());
     setRatingOpen(false);
+    setCommentFor(null);
   };
 
   const load = useCallback(async () => {
@@ -91,7 +95,7 @@ export function CustomerChat({ customerId }: { customerId: string }) {
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [data?.messages.length, pendingQuestion, ratingOpen]);
+  }, [data?.messages.length, pendingQuestion, ratingOpen, commentFor]);
 
   const send = async (event?: FormEvent) => {
     event?.preventDefault();
@@ -127,8 +131,26 @@ export function CustomerChat({ customerId }: { customerId: string }) {
       setAnsweredFeedback((previous) => new Set(previous).add(message.id));
       if (helpful) {
         setRatingOpen(true);
+      } else {
+        setCommentFor(message.id);
       }
     } catch (e) {
+      toast.error(errorText(e, t.common.error));
+      await refresh();
+    }
+  };
+
+  /** Sends "No" again with the comment: the backend keeps the previous feedback in the history. */
+  const commentNegative = async (comment: string) => {
+    if (!commentFor) {
+      return;
+    }
+    try {
+      await api.feedback(commentFor, 'DOWN', comment);
+      setCommentFor(null);
+      toast.success(t.customer.thanks);
+    } catch (e) {
+      setCommentFor(null);
       toast.error(errorText(e, t.common.error));
       await refresh();
     }
@@ -172,7 +194,7 @@ export function CustomerChat({ customerId }: { customerId: string }) {
     );
   }
 
-  const canGiveFeedback = status === 'AI_ACTIVE' && !ratingOpen;
+  const canGiveFeedback = status === 'AI_ACTIVE' && !ratingOpen && commentFor === null;
 
   return (
     <div className="chat">
@@ -197,6 +219,9 @@ export function CustomerChat({ customerId }: { customerId: string }) {
           </>
         )}
 
+        {commentFor !== null && status === 'AI_ACTIVE' && (
+          <NegativeFeedbackPanel onSubmit={commentNegative} onSkip={() => setCommentFor(null)} />
+        )}
         {ratingOpen && status === 'AI_ACTIVE' && <RatingPanel onSubmit={rate} />}
         <div ref={bottom} />
       </main>

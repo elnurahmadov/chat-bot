@@ -14,8 +14,12 @@ export function customerApi(customerId: string) {
     messages: (id: string) => request<ChatMessage[]>(`/conversations/${id}/messages`, { headers }),
     ask: (conversationId: string, question: string) =>
       request<ChatAnswer>('/chat', { method: 'POST', headers, json: { conversationId, question } }),
-    feedback: (messageId: string, rating: 'UP' | 'DOWN') =>
-      request<unknown>(`/messages/${messageId}/feedback`, { method: 'POST', headers, json: { rating } }),
+    feedback: (messageId: string, rating: 'UP' | 'DOWN', comment?: string) =>
+      request<unknown>(`/messages/${messageId}/feedback`, {
+        method: 'POST',
+        headers,
+        json: { rating, comment: comment?.trim() || null },
+      }),
     rate: (conversationId: string, stars: number, comment: string) =>
       request<unknown>(`/conversations/${conversationId}/rating`, {
         method: 'POST',

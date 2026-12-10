@@ -1,6 +1,6 @@
 package az.ingress.business.dto;
 
-import az.ingress.core.entity.FeedbackRating;
+import az.ingress.core.enums.FeedbackRating;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;

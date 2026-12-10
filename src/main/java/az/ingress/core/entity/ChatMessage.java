@@ -1,5 +1,6 @@
 package az.ingress.core.entity;
 
+import az.ingress.core.enums.MessageRole;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;

@@ -1,9 +1,9 @@
 package az.ingress.business.service.impl;
 
 import az.ingress.core.configuration.ChatbotProperties;
-import az.ingress.core.entity.CloseReason;
+import az.ingress.core.enums.CloseReason;
 import az.ingress.core.entity.Conversation;
-import az.ingress.core.entity.ConversationStatus;
+import az.ingress.core.enums.ConversationStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

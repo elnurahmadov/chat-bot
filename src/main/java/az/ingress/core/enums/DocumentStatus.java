@@ -1,4 +1,4 @@
-package az.ingress.core.entity;
+package az.ingress.core.enums;
 
 public enum DocumentStatus {
     /**

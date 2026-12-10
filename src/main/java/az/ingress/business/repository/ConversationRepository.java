@@ -1,7 +1,7 @@
 package az.ingress.business.repository;
 
 import az.ingress.core.entity.Conversation;
-import az.ingress.core.entity.ConversationStatus;
+import az.ingress.core.enums.ConversationStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;

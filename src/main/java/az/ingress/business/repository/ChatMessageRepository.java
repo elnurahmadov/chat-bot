@@ -1,7 +1,7 @@
 package az.ingress.business.repository;
 
 import az.ingress.core.entity.ChatMessage;
-import az.ingress.core.entity.MessageRole;
+import az.ingress.core.enums.MessageRole;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;

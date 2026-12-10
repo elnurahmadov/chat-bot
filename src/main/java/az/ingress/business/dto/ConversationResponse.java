@@ -1,7 +1,7 @@
 package az.ingress.business.dto;
 
-import az.ingress.core.entity.CloseReason;
-import az.ingress.core.entity.ConversationStatus;
+import az.ingress.core.enums.CloseReason;
+import az.ingress.core.enums.ConversationStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.Instant;

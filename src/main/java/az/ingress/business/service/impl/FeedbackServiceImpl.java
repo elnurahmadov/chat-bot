@@ -10,7 +10,7 @@ import az.ingress.business.service.FeedbackService;
 import az.ingress.core.entity.ChatMessage;
 import az.ingress.core.entity.Conversation;
 import az.ingress.core.entity.Feedback;
-import az.ingress.core.entity.MessageRole;
+import az.ingress.core.enums.MessageRole;
 import az.ingress.core.exception.ConversationClosedException;
 import az.ingress.core.exception.FeedbackNotAllowedException;
 import az.ingress.core.exception.MessageNotFoundException;

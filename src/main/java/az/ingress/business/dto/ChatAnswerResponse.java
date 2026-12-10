@@ -1,7 +1,7 @@
 package az.ingress.business.dto;
 
-import az.ingress.core.entity.ConversationStatus;
-import az.ingress.core.entity.MessageRole;
+import az.ingress.core.enums.ConversationStatus;
+import az.ingress.core.enums.MessageRole;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.util.UUID;

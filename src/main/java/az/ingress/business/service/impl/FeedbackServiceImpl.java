@@ -63,7 +63,7 @@ public class FeedbackServiceImpl implements FeedbackService {
 
         Feedback feedback = new Feedback();
         feedback.setChatMessage(message);
-        feedback.setEmployeeUsername(customer.customerId());
+        feedback.setCustomerId(customer.customerId());
         feedback.setRating(request.rating());
         feedback.setComment(StringUtils.hasText(request.comment()) ? piiMasker.mask(request.comment().strip()) : null);
         feedback = feedbackRepository.saveAndFlush(feedback);

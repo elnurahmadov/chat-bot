@@ -236,7 +236,7 @@ public class ConversationServiceImpl implements ConversationService {
 
     private Conversation create(CustomerContext customer) {
         Conversation conversation = new Conversation();
-        conversation.setEmployeeUsername(customer.customerId());
+        conversation.setCustomerId(customer.customerId());
         conversation.setStatus(AI_ACTIVE);
         conversation.setExpiresAt(lifecycle.aiSessionEnd(lifecycle.now()));
         // Flush so that the DB-generated timestamps are populated and the unique index is checked here
@@ -246,7 +246,7 @@ public class ConversationServiceImpl implements ConversationService {
     }
 
     private Conversation findOwnLocked(CustomerContext customer, UUID id) {
-        Conversation conversation = conversationRepository.findWithLockByIdAndEmployeeUsername(id, customer.customerId())
+        Conversation conversation = conversationRepository.findWithLockByIdAndCustomerId(id, customer.customerId())
             .orElseThrow(() -> new ConversationNotFoundException(id));
         lifecycle.closeIfTimedOut(conversation);
         return conversation;

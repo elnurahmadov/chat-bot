@@ -8,7 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Limits how many questions one employee can have "in flight" (sent, not yet answered) at the same time.
+ * Limits how many questions one customer can have "in flight" (sent, not yet answered) at the same time.
  * In-memory: correct for a single instance. Multi-instance deployments need a shared counter.
  */
 @Component

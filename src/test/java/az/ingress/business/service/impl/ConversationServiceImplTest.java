@@ -70,7 +70,7 @@ class ConversationServiceImplTest {
     @Test
     void questionInExpiredConversationClosesItAndIsRejected() {
         Conversation conversation = conversation(ConversationStatus.AI_ACTIVE, NOW.minusSeconds(60));
-        when(conversationRepository.findWithLockByIdAndEmployeeUsername(conversation.getId(), "cust.one"))
+        when(conversationRepository.findWithLockByIdAndCustomerId(conversation.getId(), "cust.one"))
                 .thenReturn(Optional.of(conversation));
 
         assertThatThrownBy(() -> service.startTurn(CUSTOMER, conversation.getId(), "Sual"))
@@ -84,7 +84,7 @@ class ConversationServiceImplTest {
     @Test
     void questionInHandedOffConversationIsStoredForTheOperatorWithoutHistory() {
         Conversation conversation = conversation(ConversationStatus.WAITING_OPERATOR, NOW.minus(Duration.ofDays(3)));
-        when(conversationRepository.findWithLockByIdAndEmployeeUsername(conversation.getId(), "cust.one"))
+        when(conversationRepository.findWithLockByIdAndCustomerId(conversation.getId(), "cust.one"))
                 .thenReturn(Optional.of(conversation));
         when(chatMessageRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -130,7 +130,7 @@ class ConversationServiceImplTest {
     @Test
     void handedOffConversationCannotBeRated() {
         Conversation conversation = conversation(ConversationStatus.WITH_OPERATOR, NOW.plusSeconds(60));
-        when(conversationRepository.findWithLockByIdAndEmployeeUsername(conversation.getId(), "cust.one"))
+        when(conversationRepository.findWithLockByIdAndCustomerId(conversation.getId(), "cust.one"))
                 .thenReturn(Optional.of(conversation));
 
         assertThatThrownBy(() -> service.rate(CUSTOMER, conversation.getId(), new RateConversationRequest(5, null)))
@@ -141,7 +141,7 @@ class ConversationServiceImplTest {
     @Test
     void foreignOrMissingConversationIsNotFound() {
         UUID id = UUID.randomUUID();
-        when(conversationRepository.findWithLockByIdAndEmployeeUsername(id, "cust.one")).thenReturn(Optional.empty());
+        when(conversationRepository.findWithLockByIdAndCustomerId(id, "cust.one")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.getMessages(CUSTOMER, id)).isInstanceOf(ConversationNotFoundException.class);
         verify(chatMessageRepository, never()).findAllByConversationIdOrderByCreatedAtAsc(any());
@@ -150,7 +150,7 @@ class ConversationServiceImplTest {
     private static Conversation conversation(ConversationStatus status, Instant expiresAt) {
         Conversation conversation = new Conversation();
         conversation.setId(UUID.randomUUID());
-        conversation.setEmployeeUsername("cust.one");
+        conversation.setCustomerId("cust.one");
         conversation.setStatus(status);
         conversation.setExpiresAt(expiresAt);
         return conversation;

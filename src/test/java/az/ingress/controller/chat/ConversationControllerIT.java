@@ -90,7 +90,7 @@ class ConversationControllerIT extends AbstractIntegrationTest {
             executor.shutdownNow();
         }
         Integer open = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM conversation WHERE employee_username = 'it.conv.parallel' AND status <> 'CLOSED'", Integer.class);
+                "SELECT count(*) FROM conversation WHERE customer_id = 'it.conv.parallel' AND status <> 'CLOSED'", Integer.class);
         assertThat(open).isEqualTo(1);
     }
 
@@ -161,7 +161,7 @@ class ConversationControllerIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.conversation.status").value("AI_ACTIVE"))
                 .andExpect(jsonPath("$.messages", hasSize(0)));
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM conversation WHERE employee_username = 'it.conv.rated-old'", Integer.class)).isEqualTo(2);
+                "SELECT count(*) FROM conversation WHERE customer_id = 'it.conv.rated-old'", Integer.class)).isEqualTo(2);
     }
 
     @Test

@@ -18,7 +18,7 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
      * Id of the customer's latest conversation — the open one if there is any (at most one is open). Only the id, so
      * that the row is loaded fresh by the locking query.
      */
-    @Query("select c.id from Conversation c where c.employeeUsername = :customerId order by c.createdAt desc, c.id desc limit 1")
+    @Query("select c.id from Conversation c where c.customerId = :customerId order by c.createdAt desc, c.id desc limit 1")
     Optional<UUID> findLatestId(@Param("customerId") String customerId);
 
     /**
@@ -28,7 +28,7 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
     Optional<Conversation> findWithLockById(UUID id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<Conversation> findWithLockByIdAndEmployeeUsername(UUID id, String employeeUsername);
+    Optional<Conversation> findWithLockByIdAndCustomerId(UUID id, String customerId);
 
     /**
      * The operator queue, oldest handoff first.

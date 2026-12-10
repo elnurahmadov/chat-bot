@@ -56,7 +56,7 @@ class FeedbackControllerIT extends AbstractIntegrationTest {
 
         assertThat(feedbackRows(answer.messageId())).singleElement()
                 .satisfies(row -> assertThat(row).containsEntry("rating", "UP").containsEntry("deleted", false)
-                        .containsEntry("employee_username", "it.fb.up"));
+                        .containsEntry("customer_id", "it.fb.up"));
     }
 
     @Test
@@ -156,7 +156,7 @@ class FeedbackControllerIT extends AbstractIntegrationTest {
 
     private List<Map<String, Object>> feedbackRows(String messageId) {
         return jdbcTemplate.queryForList("""
-                SELECT rating, comment, employee_username, deleted, deleted_by FROM feedback
+                SELECT rating, comment, customer_id, deleted, deleted_by FROM feedback
                 WHERE chat_message_id = ?::uuid ORDER BY created_at, id""", messageId);
     }
 

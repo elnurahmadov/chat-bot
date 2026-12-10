@@ -35,7 +35,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
- * Admin chat history. JdbcTemplate is used only to soft-delete a conversation the way the employee phase did (the
+ * Admin chat history. JdbcTemplate is used only to soft-delete a conversation the way earlier versions did (the
  * customer API has no delete any more).
  */
 @AutoConfigureMockMvc

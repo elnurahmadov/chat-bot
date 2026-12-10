@@ -32,19 +32,33 @@ export async function request<T>(path: string, options: RequestOptions): Promise
     body = options.form;
   }
   const response = await fetch(API_BASE + path, { method: options.method ?? 'GET', headers, body });
-  if (!response.ok) {
-    let problem: { code?: string; detail?: string } = {};
-    try {
-      problem = await response.json();
-    } catch {
-      // not a ProblemDetail
-    }
-    throw new ApiError(response.status, problem.code, problem.detail);
-  }
+  await throwIfFailed(response);
   if (response.status === 204) {
     return undefined as T;
   }
   return (await response.json()) as T;
+}
+
+/**
+ * Downloads a file (GET) and returns its content. Errors are thrown as {@link ApiError}, like {@link request}.
+ */
+export async function requestFile(path: string, headers: Record<string, string>): Promise<Blob> {
+  const response = await fetch(API_BASE + path, { headers: { 'Accept-Language': 'az', ...headers } });
+  await throwIfFailed(response);
+  return response.blob();
+}
+
+async function throwIfFailed(response: Response): Promise<void> {
+  if (response.ok) {
+    return;
+  }
+  let problem: { code?: string; detail?: string } = {};
+  try {
+    problem = await response.json();
+  } catch {
+    // not a ProblemDetail
+  }
+  throw new ApiError(response.status, problem.code, problem.detail);
 }
 
 export function errorText(error: unknown, fallback: string): string {

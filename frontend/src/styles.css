@@ -797,9 +797,50 @@ label {
   background: #f8f9fb;
 }
 
+/* Buttons inside a table cell. Put on a wrapper inside the <td>, never on the <td> itself: a flex <td> is no longer a table
+   cell, so it does not stretch to the row height and its bottom border breaks the row line. */
 .table__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
+}
+
+/* Documents table: the "Əməliyyatlar" column starts where the last field ("Dil") of the upload form above starts.
+   The form is 4 equal grid columns with 12px gaps, so its last field starts at 75% + 9px of the card width; both the form
+   and the table fill the same card width. The actions column is 25% wide (browsers ignore calc() widths of table
+   columns) and its cells have a 9px left padding. Fixed layout makes the browser keep these widths. */
+.documents-table {
+  table-layout: fixed;
+  min-width: 760px;
+}
+
+.documents-table td:first-child {
+  overflow-wrap: anywhere;
+}
+
+.documents-table__language {
+  width: 6%;
+}
+
+.documents-table__department {
+  width: 12%;
+}
+
+.documents-table__uploaded-by {
+  width: 12%;
+}
+
+.documents-table__updated {
+  width: 13%;
+}
+
+.documents-table__actions {
+  width: 25%;
+}
+
+/* The header and the buttons start exactly at the "Dil" field's left edge */
+.documents-table .documents-table__actions-cell {
+  padding-left: 9px;
 }
 
 .pager {

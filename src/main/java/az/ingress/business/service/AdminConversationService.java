@@ -1,10 +1,10 @@
 package az.ingress.business.service;
 
-import az.ingress.business.dto.AdminConversationFilter;
 import az.ingress.business.dto.AdminConversationFilterCountsResponse;
 import az.ingress.business.dto.AdminConversationResponse;
 import az.ingress.business.dto.AdminMessageResponse;
 import az.ingress.business.dto.UnansweredQuestionResponse;
+import az.ingress.core.enums.AdminConversationFilter;
 import az.ingress.core.security.AdminContext;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;

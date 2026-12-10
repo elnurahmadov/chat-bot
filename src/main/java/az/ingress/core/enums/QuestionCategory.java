@@ -1,4 +1,4 @@
-package az.ingress.business.rag;
+package az.ingress.core.enums;
 
 /**
  * Category of a question no document matched (see {@code prompts/classify-question-system.st}).

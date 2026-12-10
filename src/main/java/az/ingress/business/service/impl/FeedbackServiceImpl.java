@@ -10,7 +10,6 @@ import az.ingress.business.service.FeedbackService;
 import az.ingress.core.entity.ChatMessage;
 import az.ingress.core.entity.Conversation;
 import az.ingress.core.entity.Feedback;
-import az.ingress.core.enums.MessageRole;
 import az.ingress.core.exception.ConversationClosedException;
 import az.ingress.core.exception.FeedbackNotAllowedException;
 import az.ingress.core.exception.MessageNotFoundException;
@@ -23,6 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.UUID;
+
+import static az.ingress.core.enums.MessageRole.ASSISTANT;
 
 @Slf4j
 @Service
@@ -41,7 +42,7 @@ public class FeedbackServiceImpl implements FeedbackService {
     public FeedbackResponse rate(CustomerContext customer, UUID messageId, FeedbackRequest request) {
         ChatMessage message = chatMessageRepository.findOwn(messageId, customer.customerId())
             .orElseThrow(() -> new MessageNotFoundException(messageId));
-        if (message.getRole() != MessageRole.ASSISTANT) {
+        if (message.getRole() != ASSISTANT) {
             throw new FeedbackNotAllowedException();
         }
         // "Was my answer helpful?" belongs to the conversation with the AI only

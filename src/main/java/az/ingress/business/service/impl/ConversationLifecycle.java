@@ -1,14 +1,17 @@
 package az.ingress.business.service.impl;
 
 import az.ingress.core.configuration.ChatbotProperties;
-import az.ingress.core.enums.CloseReason;
 import az.ingress.core.entity.Conversation;
-import az.ingress.core.enums.ConversationStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.time.Instant;
+
+import static az.ingress.core.enums.CloseReason.CUSTOMER_INACTIVE;
+import static az.ingress.core.enums.CloseReason.EXPIRED;
+import static az.ingress.core.enums.ConversationStatus.AI_ACTIVE;
+import static az.ingress.core.enums.ConversationStatus.WITH_OPERATOR;
 
 /**
  * Time rules of a conversation (no cron — applied whenever a conversation is opened or a request touches it):
@@ -29,6 +32,18 @@ public class ConversationLifecycle {
     private final ChatbotProperties properties;
     private final Clock clock;
 
+    /**
+     * The operator's last reply that the customer has not answered yet; null if there is none.
+     */
+    private static Instant customerInactiveSince(Conversation conversation) {
+        Instant reply = conversation.getLastOperatorReplyAt();
+        if (conversation.getStatus() != WITH_OPERATOR || reply == null) {
+            return null;
+        }
+        Instant customer = conversation.getLastCustomerMessageAt();
+        return customer == null || customer.isBefore(reply) ? reply : null;
+    }
+
     public Instant now() {
         return clock.instant();
     }
@@ -44,15 +59,15 @@ public class ConversationLifecycle {
      */
     public boolean closeIfTimedOut(Conversation conversation) {
         Instant now = now();
-        if (conversation.getStatus() == ConversationStatus.AI_ACTIVE && !now.isBefore(conversation.getExpiresAt())) {
-            conversation.close(CloseReason.EXPIRED, conversation.getExpiresAt(), SYSTEM);
+        if (conversation.getStatus() == AI_ACTIVE && !now.isBefore(conversation.getExpiresAt())) {
+            conversation.close(EXPIRED, conversation.getExpiresAt(), SYSTEM);
             return true;
         }
         Instant inactiveSince = customerInactiveSince(conversation);
         if (inactiveSince != null) {
             Instant deadline = inactiveSince.plus(properties.conversation().customerReplyTimeout());
             if (!now.isBefore(deadline)) {
-                conversation.close(CloseReason.CUSTOMER_INACTIVE, deadline, SYSTEM);
+                conversation.close(CUSTOMER_INACTIVE, deadline, SYSTEM);
                 return true;
             }
         }
@@ -63,7 +78,7 @@ public class ConversationLifecycle {
      * The AI session is over, whether or not the conversation has been closed for it yet.
      */
     public boolean isAiSessionOver(Conversation conversation) {
-        return conversation.getStatus() != ConversationStatus.AI_ACTIVE || !now().isBefore(conversation.getExpiresAt());
+        return conversation.getStatus() != AI_ACTIVE || !now().isBefore(conversation.getExpiresAt());
     }
 
     /**
@@ -72,17 +87,5 @@ public class ConversationLifecycle {
     public boolean isVisibleToCustomer(Conversation conversation) {
         return !conversation.isClosed()
             || now().isBefore(conversation.getClosedAt().plus(properties.conversation().closedViewDuration()));
-    }
-
-    /**
-     * The operator's last reply that the customer has not answered yet; null if there is none.
-     */
-    private static Instant customerInactiveSince(Conversation conversation) {
-        Instant reply = conversation.getLastOperatorReplyAt();
-        if (conversation.getStatus() != ConversationStatus.WITH_OPERATOR || reply == null) {
-            return null;
-        }
-        Instant customer = conversation.getLastCustomerMessageAt();
-        return customer == null || customer.isBefore(reply) ? reply : null;
     }
 }

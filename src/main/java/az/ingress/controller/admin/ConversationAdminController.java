@@ -1,6 +1,6 @@
 package az.ingress.controller.admin;
 
-import az.ingress.business.dto.AdminConversationFilter;
+import az.ingress.core.enums.AdminConversationFilter;
 import az.ingress.business.dto.AdminConversationFilterCountsResponse;
 import az.ingress.business.dto.AdminConversationResponse;
 import az.ingress.business.dto.AdminMessageResponse;

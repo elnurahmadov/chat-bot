@@ -1,4 +1,4 @@
-package az.ingress.business.dto;
+package az.ingress.core.enums;
 
 /**
  * Filters of the admin chat history. Questions the AI found no answer to are listed separately

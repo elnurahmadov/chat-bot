@@ -15,10 +15,8 @@ import az.ingress.business.service.ChatTurn;
 import az.ingress.business.service.ConversationService;
 import az.ingress.core.configuration.ChatbotProperties;
 import az.ingress.core.entity.ChatMessage;
-import az.ingress.core.enums.CloseReason;
 import az.ingress.core.entity.Conversation;
 import az.ingress.core.entity.ConversationRating;
-import az.ingress.core.enums.ConversationStatus;
 import az.ingress.core.enums.MessageRole;
 import az.ingress.core.exception.ConversationClosedException;
 import az.ingress.core.exception.ConversationNotFoundException;
@@ -30,7 +28,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
@@ -43,6 +40,14 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+import static az.ingress.core.enums.CloseReason.RATED;
+import static az.ingress.core.enums.ConversationStatus.AI_ACTIVE;
+import static az.ingress.core.enums.ConversationStatus.WAITING_OPERATOR;
+import static az.ingress.core.enums.MessageRole.ASSISTANT;
+import static az.ingress.core.enums.MessageRole.SYSTEM;
+import static az.ingress.core.enums.MessageRole.USER;
+import static org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED;
+
 /**
  * Conversations of the current customer. Every status change locks the conversation row, so parallel questions,
  * the handoff and operators' actions on one conversation are serialized.
@@ -54,7 +59,7 @@ import java.util.function.Supplier;
 public class ConversationServiceImpl implements ConversationService {
 
     private static final int TITLE_MAX_LENGTH = 80;
-    private static final List<MessageRole> HISTORY_ROLES = List.of(MessageRole.USER, MessageRole.ASSISTANT);
+    private static final List<MessageRole> HISTORY_ROLES = List.of(USER, ASSISTANT);
 
     private final ConversationRepository conversationRepository;
     private final ChatMessageRepository chatMessageRepository;
@@ -70,7 +75,27 @@ public class ConversationServiceImpl implements ConversationService {
         return singleLine.length() <= TITLE_MAX_LENGTH ? singleLine : singleLine.substring(0, TITLE_MAX_LENGTH - 1) + "…";
     }
 
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    private static ChatMessage message(Conversation conversation, MessageRole role, AnswerRecord answer) {
+        ChatMessage message = new ChatMessage();
+        message.setConversation(conversation);
+        message.setRole(role);
+        message.setContent(answer.content());
+        message.setModelName(answer.modelName());
+        message.setPromptTokens(answer.promptTokens());
+        message.setCompletionTokens(answer.completionTokens());
+        message.setLatencyMs(answer.latencyMs());
+        message.setSources(new ArrayList<>(answer.sources()));
+        message.setUnansweredQuestionId(answer.unansweredQuestionId());
+        return message;
+    }
+
+    private static void ensureOpen(Conversation conversation) {
+        if (conversation.isClosed()) {
+            throw new ConversationClosedException(conversation.getId());
+        }
+    }
+
+    @Transactional(propagation = NOT_SUPPORTED)
     @Override
     public CurrentConversationResponse openCurrent(CustomerContext customer) {
         return inTransactionWithRetry(() -> {
@@ -80,7 +105,7 @@ public class ConversationServiceImpl implements ConversationService {
         });
     }
 
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Transactional(propagation = NOT_SUPPORTED)
     @Override
     public CurrentConversationResponse startNew(CustomerContext customer) {
         return inTransactionWithRetry(() -> {
@@ -110,7 +135,7 @@ public class ConversationServiceImpl implements ConversationService {
     public ConversationRatingResponse rate(CustomerContext customer, UUID id, RateConversationRequest request) {
         Conversation conversation = findOwnLocked(customer, id);
         ensureOpen(conversation);
-        if (conversation.getStatus() != ConversationStatus.AI_ACTIVE) {
+        if (conversation.getStatus() != AI_ACTIVE) {
             throw new NotAiConversationException();
         }
 
@@ -121,7 +146,7 @@ public class ConversationServiceImpl implements ConversationService {
         rating.setComment(StringUtils.hasText(request.comment()) ? piiMasker.mask(request.comment().strip()) : null);
         rating = ratingRepository.saveAndFlush(rating);
 
-        conversation.close(CloseReason.RATED, lifecycle.now(), customer.customerId());
+        conversation.close(RATED, lifecycle.now(), customer.customerId());
         log.debug("Conversation {} rated with {} stars and closed", id, request.stars());
         return conversationMapper.toRatingResponse(rating);
     }
@@ -135,7 +160,7 @@ public class ConversationServiceImpl implements ConversationService {
         Conversation conversation = findOwnLocked(customer, conversationId);
         ensureOpen(conversation);
 
-        List<ChatTurn.HistoryMessage> history = conversation.getStatus() == ConversationStatus.AI_ACTIVE
+        List<ChatTurn.HistoryMessage> history = conversation.getStatus() == AI_ACTIVE
             ? loadHistory(conversation.getId())
             : List.of();
 
@@ -146,7 +171,7 @@ public class ConversationServiceImpl implements ConversationService {
 
         ChatMessage question = new ChatMessage();
         question.setConversation(conversation);
-        question.setRole(MessageRole.USER);
+        question.setRole(USER);
         question.setContent(maskedQuestion);
         question = chatMessageRepository.save(question);
 
@@ -158,7 +183,7 @@ public class ConversationServiceImpl implements ConversationService {
     public ChatMessage saveAnswer(UUID conversationId, AnswerRecord answer) {
         Conversation conversation = lockedById(conversationId);
         conversation.setUpdatedAt(Instant.now());
-        return chatMessageRepository.saveAndFlush(message(conversation, MessageRole.ASSISTANT, answer));
+        return chatMessageRepository.saveAndFlush(message(conversation, ASSISTANT, answer));
     }
 
     @Transactional
@@ -168,27 +193,13 @@ public class ConversationServiceImpl implements ConversationService {
         if (conversation.isClosed()) {
             return Optional.empty();
         }
-        if (conversation.getStatus() == ConversationStatus.AI_ACTIVE) {
-            conversation.setStatus(ConversationStatus.WAITING_OPERATOR);
+        if (conversation.getStatus() == AI_ACTIVE) {
+            conversation.setStatus(WAITING_OPERATOR);
             conversation.setHandedOffAt(lifecycle.now());
             log.info("Conversation {} handed off to the operators", conversationId);
         }
         conversation.setUpdatedAt(Instant.now());
-        return Optional.of(chatMessageRepository.saveAndFlush(message(conversation, MessageRole.SYSTEM, notice)));
-    }
-
-    private static ChatMessage message(Conversation conversation, MessageRole role, AnswerRecord answer) {
-        ChatMessage message = new ChatMessage();
-        message.setConversation(conversation);
-        message.setRole(role);
-        message.setContent(answer.content());
-        message.setModelName(answer.modelName());
-        message.setPromptTokens(answer.promptTokens());
-        message.setCompletionTokens(answer.completionTokens());
-        message.setLatencyMs(answer.latencyMs());
-        message.setSources(new ArrayList<>(answer.sources()));
-        message.setUnansweredQuestionId(answer.unansweredQuestionId());
-        return message;
+        return Optional.of(chatMessageRepository.saveAndFlush(message(conversation, SYSTEM, notice)));
     }
 
     /**
@@ -226,7 +237,7 @@ public class ConversationServiceImpl implements ConversationService {
     private Conversation create(CustomerContext customer) {
         Conversation conversation = new Conversation();
         conversation.setEmployeeUsername(customer.customerId());
-        conversation.setStatus(ConversationStatus.AI_ACTIVE);
+        conversation.setStatus(AI_ACTIVE);
         conversation.setExpiresAt(lifecycle.aiSessionEnd(lifecycle.now()));
         // Flush so that the DB-generated timestamps are populated and the unique index is checked here
         conversation = conversationRepository.saveAndFlush(conversation);
@@ -251,12 +262,6 @@ public class ConversationServiceImpl implements ConversationService {
 
     private Conversation lockedById(UUID id) {
         return conversationRepository.findWithLockById(id).orElseThrow(() -> new ConversationNotFoundException(id));
-    }
-
-    private static void ensureOpen(Conversation conversation) {
-        if (conversation.isClosed()) {
-            throw new ConversationClosedException(conversation.getId());
-        }
     }
 
     private List<ChatTurn.HistoryMessage> loadHistory(UUID conversationId) {

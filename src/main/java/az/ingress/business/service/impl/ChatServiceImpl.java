@@ -4,7 +4,6 @@ import az.ingress.business.dto.ChatAnswerResponse;
 import az.ingress.business.dto.ChatQuestionRequest;
 import az.ingress.business.guardrail.InFlightQuestionLimiter;
 import az.ingress.business.guardrail.PiiMasker;
-import az.ingress.business.rag.ChunkMetadata;
 import az.ingress.business.rag.DocumentRetrievalService;
 import az.ingress.business.rag.QuestionClassifier;
 import az.ingress.business.service.AnswerRecord;
@@ -14,7 +13,6 @@ import az.ingress.business.service.ConversationService;
 import az.ingress.core.configuration.ChatbotProperties;
 import az.ingress.core.entity.ChatMessage;
 import az.ingress.core.entity.ChatMessageSource;
-import az.ingress.core.enums.MessageRole;
 import az.ingress.core.exception.ModelUnavailableException;
 import az.ingress.core.exception.QuestionTooLongException;
 import az.ingress.core.prompt.PromptTemplates;
@@ -37,6 +35,14 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+
+import static az.ingress.business.rag.ChunkMetadata.DOCUMENT_ID;
+import static az.ingress.business.rag.ChunkMetadata.TITLE;
+import static az.ingress.core.enums.MessageRole.ASSISTANT;
+import static az.ingress.core.enums.MessageRole.SYSTEM;
+import static az.ingress.core.enums.MessageRole.USER;
+import static az.ingress.core.prompt.PromptTemplates.ABOUT_ASSISTANT_MARKER;
+import static az.ingress.core.prompt.PromptTemplates.NO_ANSWER_MARKER;
 
 /**
  * One question → AI answer, fixed reply or handoff to the operators:
@@ -61,7 +67,7 @@ public class ChatServiceImpl implements ChatService {
 
     private static List<Message> toMessages(List<ChatTurn.HistoryMessage> history) {
         return history.stream()
-            .map(m -> m.role() == MessageRole.USER ? (Message) new UserMessage(m.content()) : new AssistantMessage(m.content()))
+            .map(m -> m.role() == USER ? (Message) new UserMessage(m.content()) : new AssistantMessage(m.content()))
             .toList();
     }
 
@@ -70,7 +76,7 @@ public class ChatServiceImpl implements ChatService {
      */
     private static String formatDocuments(List<Document> documents) {
         return IntStream.range(0, documents.size())
-            .mapToObj(i -> "[%d] Title: %s%n%s".formatted(i + 1, documents.get(i).getMetadata().get(ChunkMetadata.TITLE),
+            .mapToObj(i -> "[%d] Title: %s%n%s".formatted(i + 1, documents.get(i).getMetadata().get(TITLE),
                 documents.get(i).getText()))
             .collect(Collectors.joining("\n\n"));
     }
@@ -79,8 +85,8 @@ public class ChatServiceImpl implements ChatService {
         return documents.stream()
             .map(d -> new ChatMessageSource(
                 UUID.fromString(d.getId()),
-                toUuid(d.getMetadata().get(ChunkMetadata.DOCUMENT_ID)),
-                (String) d.getMetadata().get(ChunkMetadata.TITLE),
+                toUuid(d.getMetadata().get(DOCUMENT_ID)),
+                (String) d.getMetadata().get(TITLE),
                 d.getScore(),
                 d.getText()))
             .toList();
@@ -170,13 +176,13 @@ public class ChatServiceImpl implements ChatService {
         }
 
         String text = response == null || response.getResult() == null ? null : response.getResult().getOutput().getText();
-        if (response != null && text != null && text.contains(PromptTemplates.ABOUT_ASSISTANT_MARKER)) {
+        if (response != null && text != null && text.contains(ABOUT_ASSISTANT_MARKER)) {
             // A question about the assistant itself: the fixed reply, not built from the retrieved documents
             Usage usage = response.getMetadata().getUsage();
             return saveAnswer(turn, new AnswerRecord(message("chat.about-assistant"), response.getMetadata().getModel(),
                 usage.getPromptTokens(), usage.getCompletionTokens(), elapsedMs(start), List.of()));
         }
-        if (response == null || !StringUtils.hasText(text) || text.contains(PromptTemplates.NO_ANSWER_MARKER)) {
+        if (response == null || !StringUtils.hasText(text) || text.contains(NO_ANSWER_MARKER)) {
             Usage usage = response == null ? null : response.getMetadata().getUsage();
             return handOff(turn, new AnswerRecord(message("chat.handed-off"),
                 response == null ? null : response.getMetadata().getModel(),
@@ -196,7 +202,7 @@ public class ChatServiceImpl implements ChatService {
             turn.conversationId(), saved.getId(), answer.modelName(), answer.promptTokens(), answer.completionTokens(),
             answer.latencyMs());
         return new ChatAnswerResponse(turn.conversationId(), saved.getConversation().getStatus(), saved.getId(),
-            MessageRole.ASSISTANT, answer.content(), message("chat.disclaimer"));
+            ASSISTANT, answer.content(), message("chat.disclaimer"));
     }
 
     /**
@@ -207,7 +213,7 @@ public class ChatServiceImpl implements ChatService {
         AnswerRecord notice = reply.unanswered(turn.questionId());
         return conversationService.handOff(turn.conversationId(), notice)
             .map(saved -> new ChatAnswerResponse(turn.conversationId(), saved.getConversation().getStatus(), saved.getId(),
-                MessageRole.SYSTEM, notice.content(), null))
+                SYSTEM, notice.content(), null))
             .orElseGet(() -> saveAnswer(turn, new AnswerRecord(message("chat.no-information"), notice.modelName(),
                 notice.promptTokens(), notice.completionTokens(), notice.latencyMs(), notice.sources(), notice.unansweredQuestionId())));
     }

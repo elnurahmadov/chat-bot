@@ -8,10 +8,7 @@ import az.ingress.business.repository.ChatMessageRepository;
 import az.ingress.business.repository.ConversationRepository;
 import az.ingress.business.service.OperatorConversationService;
 import az.ingress.core.entity.ChatMessage;
-import az.ingress.core.enums.CloseReason;
 import az.ingress.core.entity.Conversation;
-import az.ingress.core.enums.ConversationStatus;
-import az.ingress.core.enums.MessageRole;
 import az.ingress.core.exception.ConversationAlreadyTakenException;
 import az.ingress.core.exception.ConversationClosedException;
 import az.ingress.core.exception.ConversationNotFoundException;
@@ -23,6 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.UUID;
+
+import static az.ingress.core.enums.CloseReason.OPERATOR_CLOSED;
+import static az.ingress.core.enums.ConversationStatus.WAITING_OPERATOR;
+import static az.ingress.core.enums.ConversationStatus.WITH_OPERATOR;
+import static az.ingress.core.enums.MessageRole.OPERATOR;
 
 /**
  * Operators' actions lock the conversation row: of two operators taking the same conversation at the same time the
@@ -46,14 +48,14 @@ public class OperatorConversationServiceImpl implements OperatorConversationServ
     @Override
     public List<OperatorConversationResponse> listWaiting(OperatorContext operator) {
         return conversationMapper.toOperatorResponses(
-            conversationRepository.findAllByStatusOrderByHandedOffAtAsc(ConversationStatus.WAITING_OPERATOR));
+            conversationRepository.findAllByStatusOrderByHandedOffAtAsc(WAITING_OPERATOR));
     }
 
     @Transactional
     @Override
     public List<OperatorConversationResponse> listMine(OperatorContext operator) {
         List<Conversation> mine = conversationRepository
-            .findAllByStatusAndOperatorUsernameOrderByHandedOffAtAsc(ConversationStatus.WITH_OPERATOR, operator.username());
+            .findAllByStatusAndOperatorUsernameOrderByHandedOffAtAsc(WITH_OPERATOR, operator.username());
         return conversationMapper.toOperatorResponses(mine.stream()
             .filter(conversation -> !lifecycle.closeIfTimedOut(conversation))
             .toList());
@@ -65,8 +67,8 @@ public class OperatorConversationServiceImpl implements OperatorConversationServ
         Conversation conversation = conversationRepository.findWithLockById(id)
             .orElseThrow(() -> new ConversationNotFoundException(id));
         lifecycle.closeIfTimedOut(conversation);
-        boolean visible = conversation.getStatus() == ConversationStatus.WAITING_OPERATOR
-            || conversation.getStatus() == ConversationStatus.WITH_OPERATOR && isOwn(operator, conversation);
+        boolean visible = conversation.getStatus() == WAITING_OPERATOR
+            || conversation.getStatus() == WITH_OPERATOR && isOwn(operator, conversation);
         if (!visible) {
             throw new ConversationNotFoundException(id);
         }
@@ -80,7 +82,7 @@ public class OperatorConversationServiceImpl implements OperatorConversationServ
             .orElseThrow(() -> new ConversationNotFoundException(id));
         switch (conversation.getStatus()) {
             case WAITING_OPERATOR -> {
-                conversation.setStatus(ConversationStatus.WITH_OPERATOR);
+                conversation.setStatus(WITH_OPERATOR);
                 conversation.setOperatorUsername(operator.username());
                 log.info("Conversation {} taken by operator {}", id, operator.username());
             }
@@ -98,7 +100,7 @@ public class OperatorConversationServiceImpl implements OperatorConversationServ
     @Override
     public OperatorConversationResponse release(OperatorContext operator, UUID id) {
         Conversation conversation = ownOpen(operator, id);
-        conversation.setStatus(ConversationStatus.WAITING_OPERATOR);
+        conversation.setStatus(WAITING_OPERATOR);
         conversation.setOperatorUsername(null);
         // The customer-inactivity timeout counts from a reply of the operator who has the conversation
         conversation.setLastOperatorReplyAt(null);
@@ -114,7 +116,7 @@ public class OperatorConversationServiceImpl implements OperatorConversationServ
 
         ChatMessage message = new ChatMessage();
         message.setConversation(conversation);
-        message.setRole(MessageRole.OPERATOR);
+        message.setRole(OPERATOR);
         message.setOperatorUsername(operator.username());
         message.setContent(request.content().strip());
         message = chatMessageRepository.saveAndFlush(message);
@@ -126,7 +128,7 @@ public class OperatorConversationServiceImpl implements OperatorConversationServ
     @Override
     public OperatorConversationResponse close(OperatorContext operator, UUID id) {
         Conversation conversation = ownOpen(operator, id);
-        conversation.close(CloseReason.OPERATOR_CLOSED, lifecycle.now(), operator.username());
+        conversation.close(OPERATOR_CLOSED, lifecycle.now(), operator.username());
         log.info("Conversation {} closed by operator {}", id, operator.username());
         return conversationMapper.toOperatorResponse(conversation);
     }
@@ -143,7 +145,7 @@ public class OperatorConversationServiceImpl implements OperatorConversationServ
         if (conversation.isClosed()) {
             throw new ConversationClosedException(id);
         }
-        if (conversation.getStatus() != ConversationStatus.WITH_OPERATOR) {
+        if (conversation.getStatus() != WITH_OPERATOR) {
             throw new ConversationNotFoundException(id);
         }
         return conversation;

@@ -152,10 +152,12 @@ export function HistoryTab({ api, onAddDocument }: { api: AdminApi; onAddDocumen
                     <td>{q.question}</td>
                     <td className="nowrap">{t.admin.timesAsked(q.timesAsked)}</td>
                     <td>{formatTime(q.lastAskedAt)}</td>
-                    <td className="table__actions">
-                      <button className="button button--small button--primary" onClick={onAddDocument}>
-                        <span aria-hidden="true">＋</span> {t.admin.addDocument}
-                      </button>
+                    <td>
+                      <div className="table__actions">
+                        <button className="button button--small button--primary" onClick={onAddDocument}>
+                          <span aria-hidden="true">＋</span> {t.admin.addDocument}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

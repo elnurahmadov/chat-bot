@@ -2,11 +2,14 @@ package az.ingress.controller.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -20,6 +23,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
@@ -133,6 +138,73 @@ class DocumentAdminControllerIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == '" + id + "')].accessLevel", contains("PUBLIC")));
         remove(id);
+    }
+
+    @Test
+    void uploadedFileCanBeDownloadedAsUploaded() throws Exception {
+        String text = "Kəşbek yüklənən fayl. " + UUID.randomUUID();
+        String id = upload(text, "Endiriləcək", null);
+
+        mockMvc.perform(get(DOCUMENTS).header(HEADER, ADMIN))
+                .andExpect(jsonPath("$[?(@.id == '" + id + "')].fileAvailable", contains(true)));
+        mockMvc.perform(get(DOCUMENTS + "/{id}/file", id).header(HEADER, ADMIN))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("attachment")))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("doc.txt")))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(content().bytes(text.getBytes(StandardCharsets.UTF_8)));
+
+        remove(id);
+    }
+
+    @Test
+    void newVersionKeepsTheFileOfEachVersion() throws Exception {
+        String v1Text = "Kəşbek fayl versiya 1. " + UUID.randomUUID();
+        String v1 = upload(v1Text, "Versiyalı fayl", null);
+        String v2Text = "Kəşbek fayl versiya 2. " + UUID.randomUUID();
+        String body = mockMvc.perform(multipart(DOCUMENTS + "/{id}/versions", v1).file(file(v2Text)).header(HEADER, ADMIN))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.fileAvailable").value(true))
+                .andReturn().getResponse().getContentAsString();
+        String v2 = JsonPath.read(body, "$.id");
+
+        mockMvc.perform(get(DOCUMENTS + "/{id}/file", v2).header(HEADER, ADMIN))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(v2Text.getBytes(StandardCharsets.UTF_8)));
+        // The old version is not active any more, but its file is kept in the database
+        mockMvc.perform(get(DOCUMENTS + "/{id}/file", v1).header(HEADER, ADMIN))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("error.document.not-found"));
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM document_file WHERE document_id = ?::uuid AND deleted = false", Integer.class, v1))
+                .isEqualTo(1);
+
+        remove(v2);
+    }
+
+    @Test
+    void documentWithoutStoredFileIsNotDownloadable() throws Exception {
+        String id = upload("Kəşbek köhnə sənəd. " + UUID.randomUUID(), "Faylsız", null);
+        // Simulates a document uploaded before files were stored (soft delete keeps the row, as everywhere)
+        jdbcTemplate.update("UPDATE document_file SET deleted = true, deleted_at = now(), deleted_by = 'it' "
+                + "WHERE document_id = ?::uuid", id);
+
+        mockMvc.perform(get(DOCUMENTS).header(HEADER, ADMIN))
+                .andExpect(jsonPath("$[?(@.id == '" + id + "')].fileAvailable", contains(false)));
+        mockMvc.perform(get(DOCUMENTS + "/{id}/file", id).header(HEADER, ADMIN))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("error.document.file-not-found"));
+
+        remove(id);
+    }
+
+    @Test
+    void downloadOfUnknownDocumentIsNotFound() throws Exception {
+        mockMvc.perform(get(DOCUMENTS + "/{id}/file", UUID.randomUUID()).header(HEADER, ADMIN))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("error.document.not-found"));
+        mockMvc.perform(get(DOCUMENTS + "/{id}/file", UUID.randomUUID())).andExpect(status().isUnauthorized());
     }
 
     @Test

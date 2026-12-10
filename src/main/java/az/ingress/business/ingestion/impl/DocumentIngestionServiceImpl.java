@@ -3,10 +3,13 @@ package az.ingress.business.ingestion.impl;
 import az.ingress.business.dto.DocumentResponse;
 import az.ingress.business.ingestion.DocumentIngestionService;
 import az.ingress.business.mapper.DocumentMapper;
+import az.ingress.business.repository.DocumentFileRepository;
 import az.ingress.business.repository.DocumentRepository;
 import az.ingress.core.configuration.ChatbotProperties;
 import az.ingress.core.entity.Document;
+import az.ingress.core.entity.DocumentFile;
 import az.ingress.core.enums.DocumentStatus;
+import az.ingress.core.exception.DocumentFileNotFoundException;
 import az.ingress.core.exception.DocumentNotFoundException;
 import az.ingress.core.exception.DocumentWithoutTextException;
 import az.ingress.core.exception.DuplicateDocumentException;
@@ -31,6 +34,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
@@ -48,7 +52,8 @@ import static az.ingress.core.enums.DocumentStatus.SUPERSEDED;
 
 /**
  * ETL for manually uploaded documents: read (Tika) → split (TokenTextSplitter) → enrich metadata → embed + store
- * (VectorStore). The document row and its chunks are written in one transaction; so are a new version and the
+ * (VectorStore). The original file is stored in {@code document_file} so that admins can download it.
+ * The document row, its file and its chunks are written in one transaction; so are a new version and the
  * retirement of the old one (VectorStore uses JdbcTemplate on the same DataSource and joins the JPA transaction).
  */
 @Slf4j
@@ -58,6 +63,7 @@ import static az.ingress.core.enums.DocumentStatus.SUPERSEDED;
 public class DocumentIngestionServiceImpl implements DocumentIngestionService {
 
     private final DocumentRepository documentRepository;
+    private final DocumentFileRepository documentFileRepository;
     private final DocumentMapper documentMapper;
     private final VectorStore vectorStore;
     private final ChatbotProperties properties;
@@ -110,7 +116,7 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
     @Override
     public DocumentResponse upload(AdminContext admin, UploadCommand command) {
         Document document = index(admin, command, null);
-        return documentMapper.toResponse(document);
+        return documentMapper.toResponse(document, true);
     }
 
     @Transactional
@@ -123,7 +129,7 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
         Document document = index(admin, command, previous);
         retire(admin, previous, SUPERSEDED);
         log.info("Document {} superseded by {} (version {})", previous.getId(), document.getId(), document.getVersion());
-        return documentMapper.toResponse(document);
+        return documentMapper.toResponse(document, true);
     }
 
     @Transactional
@@ -137,7 +143,23 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
 
     @Override
     public List<DocumentResponse> list() {
-        return documentMapper.toResponses(documentRepository.findAllByOrderByCreatedAtDesc());
+        List<Document> documents = documentRepository.findAllByOrderByCreatedAtDesc();
+        if (documents.isEmpty()) {
+            return List.of();
+        }
+        Set<UUID> withFile = documentFileRepository.findDocumentIdsWithFile(documents.stream().map(Document::getId).toList());
+        return documents.stream()
+            .map(document -> documentMapper.toResponse(document, withFile.contains(document.getId())))
+            .toList();
+    }
+
+    @Override
+    public DocumentFileContent file(UUID documentId) {
+        Document document = documentRepository.findById(documentId)
+            .orElseThrow(() -> new DocumentNotFoundException(documentId));
+        DocumentFile file = documentFileRepository.findByDocumentId(documentId)
+            .orElseThrow(() -> new DocumentFileNotFoundException(documentId));
+        return new DocumentFileContent(document.getFileName(), document.getContentType(), file.getContent());
     }
 
     /**
@@ -178,6 +200,12 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
         document.setEmbeddingModel(properties.ingestion().embeddingModelName());
         document.setUploadedBy(admin.username());
         document = documentRepository.saveAndFlush(document);
+
+        DocumentFile file = new DocumentFile();
+        file.setDocumentId(document.getId());
+        file.setContent(content);
+        file.setSizeBytes(content.length);
+        documentFileRepository.save(file);
 
         List<org.springframework.ai.document.Document> chunks = toChunks(document, pages);
         try {

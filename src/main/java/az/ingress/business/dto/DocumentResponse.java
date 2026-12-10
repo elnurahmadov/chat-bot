@@ -5,6 +5,9 @@ import az.ingress.core.enums.DocumentStatus;
 import java.time.Instant;
 import java.util.UUID;
 
+/**
+ * A knowledge-base document. {@code fileAvailable} is false for documents uploaded before original files were stored.
+ */
 public record DocumentResponse(
     UUID id,
     String title,
@@ -19,5 +22,6 @@ public record DocumentResponse(
     String uploadedBy,
     int version,
     UUID previousVersionId,
-    Instant createdAt) {
+    Instant createdAt,
+    boolean fileAvailable) {
 }

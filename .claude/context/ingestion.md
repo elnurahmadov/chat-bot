@@ -60,5 +60,8 @@ The application forbids hard delete. Chunks in `vector_store` are *derived data*
 - **(b)** Chunks are never removed; they get `status` metadata and the retriever filter excludes inactive ones.
   Simpler rule, but the index grows and every query pays for the filter.
 
-Caveat: the original uploaded file is not stored, so after a document is superseded or removed only the chunks that
-were cited in answers remain (in audit). Storing the original files (e.g. DMS / object storage) is a separate question.
+Original files (since 2026-12-10): every uploaded file, including each new version, is stored as uploaded in
+`document_file` (`bytea` in the same PostgreSQL database — single-database rule; up to 500 documents × 20 MB) and is
+kept when the document is superseded or removed. Admins download the file of an active document with
+`GET /api/v1/admin/documents/{id}/file`. Documents uploaded before that date have no stored file; only the chunks cited
+in answers remain for them (in audit). Moving files to a DMS / object storage later is still possible.

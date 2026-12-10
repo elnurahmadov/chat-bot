@@ -14,7 +14,7 @@ import az.ingress.business.service.AdminConversationService;
 import az.ingress.core.entity.ChatMessage;
 import az.ingress.core.entity.ConversationHistoryView;
 import az.ingress.core.entity.ConversationRating;
-import az.ingress.core.entity.FeedbackRating;
+import az.ingress.core.enums.FeedbackRating;
 import az.ingress.core.exception.ConversationNotFoundException;
 import az.ingress.core.security.AdminContext;
 import lombok.RequiredArgsConstructor;

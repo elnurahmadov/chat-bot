@@ -14,7 +14,7 @@ import az.ingress.business.service.ConversationService;
 import az.ingress.core.configuration.ChatbotProperties;
 import az.ingress.core.entity.ChatMessage;
 import az.ingress.core.entity.ChatMessageSource;
-import az.ingress.core.entity.MessageRole;
+import az.ingress.core.enums.MessageRole;
 import az.ingress.core.exception.ModelUnavailableException;
 import az.ingress.core.exception.QuestionTooLongException;
 import az.ingress.core.prompt.PromptTemplates;

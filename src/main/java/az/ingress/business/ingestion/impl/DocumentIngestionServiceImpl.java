@@ -7,7 +7,7 @@ import az.ingress.business.rag.ChunkMetadata;
 import az.ingress.business.repository.DocumentRepository;
 import az.ingress.core.configuration.ChatbotProperties;
 import az.ingress.core.entity.Document;
-import az.ingress.core.entity.DocumentStatus;
+import az.ingress.core.enums.DocumentStatus;
 import az.ingress.core.exception.DocumentNotFoundException;
 import az.ingress.core.exception.DocumentWithoutTextException;
 import az.ingress.core.exception.DuplicateDocumentException;

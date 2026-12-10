@@ -1,6 +1,6 @@
 package az.ingress.business.dto;
 
-import az.ingress.core.entity.DocumentStatus;
+import az.ingress.core.enums.DocumentStatus;
 
 import java.time.Instant;
 import java.util.UUID;

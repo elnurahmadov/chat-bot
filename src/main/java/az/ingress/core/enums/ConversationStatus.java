@@ -1,4 +1,4 @@
-package az.ingress.core.entity;
+package az.ingress.core.enums;
 
 /**
  * Lifecycle of a customer conversation. A customer has at most one conversation that is not {@link #CLOSED}.

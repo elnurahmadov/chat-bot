@@ -1,6 +1,6 @@
 package az.ingress.business.dto;
 
-import az.ingress.core.entity.FeedbackRating;
+import az.ingress.core.enums.FeedbackRating;
 
 import java.time.Instant;
 import java.util.UUID;

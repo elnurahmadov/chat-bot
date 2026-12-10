@@ -19,7 +19,7 @@ public interface ConversationHistoryViewRepository extends JpaRepository<Convers
     String HANDED_OFF = "c.handedOffAt is not null";
     String NEGATIVE_FEEDBACK = """
         exists (select 1 from Feedback f where f.chatMessage.conversationId = c.id
-                and f.rating = az.ingress.core.entity.FeedbackRating.DOWN)""";
+                and f.rating = az.ingress.core.enums.FeedbackRating.DOWN)""";
     String LOW_RATING = "exists (select 1 from ConversationRating r where r.conversationId = c.id and r.stars <= 2)";
     // @formatter:on
 

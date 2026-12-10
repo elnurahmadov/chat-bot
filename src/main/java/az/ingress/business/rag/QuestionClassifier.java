@@ -1,7 +1,7 @@
 package az.ingress.business.rag;
 
 import az.ingress.business.service.ChatTurn;
-import az.ingress.core.entity.MessageRole;
+import az.ingress.core.enums.MessageRole;
 import az.ingress.core.prompt.PromptTemplates;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

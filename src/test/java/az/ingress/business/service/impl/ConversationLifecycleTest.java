@@ -3,9 +3,9 @@ package az.ingress.business.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import az.ingress.core.configuration.ChatbotProperties;
-import az.ingress.core.entity.CloseReason;
+import az.ingress.core.enums.CloseReason;
 import az.ingress.core.entity.Conversation;
-import az.ingress.core.entity.ConversationStatus;
+import az.ingress.core.enums.ConversationStatus;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

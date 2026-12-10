@@ -1,5 +1,7 @@
 package az.ingress.core.entity;
 
+import az.ingress.core.enums.CloseReason;
+import az.ingress.core.enums.ConversationStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

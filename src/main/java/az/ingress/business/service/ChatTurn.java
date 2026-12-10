@@ -1,7 +1,7 @@
 package az.ingress.business.service;
 
-import az.ingress.core.entity.ConversationStatus;
-import az.ingress.core.entity.MessageRole;
+import az.ingress.core.enums.ConversationStatus;
+import az.ingress.core.enums.MessageRole;
 
 import java.util.List;
 import java.util.UUID;

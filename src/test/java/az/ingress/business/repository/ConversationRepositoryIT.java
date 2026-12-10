@@ -5,10 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import az.ingress.AbstractIntegrationTest;
 import az.ingress.core.entity.ChatMessage;
-import az.ingress.core.entity.CloseReason;
+import az.ingress.core.enums.CloseReason;
 import az.ingress.core.entity.Conversation;
-import az.ingress.core.entity.ConversationStatus;
-import az.ingress.core.entity.MessageRole;
+import az.ingress.core.enums.ConversationStatus;
+import az.ingress.core.enums.MessageRole;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import org.junit.jupiter.api.Test;

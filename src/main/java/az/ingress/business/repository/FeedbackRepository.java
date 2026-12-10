@@ -1,7 +1,7 @@
 package az.ingress.business.repository;
 
 import az.ingress.core.entity.Feedback;
-import az.ingress.core.entity.FeedbackRating;
+import az.ingress.core.enums.FeedbackRating;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Collection;

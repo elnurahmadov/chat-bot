@@ -13,6 +13,7 @@ import az.ingress.business.service.AdminConversationService;
 import az.ingress.core.entity.ChatMessage;
 import az.ingress.core.entity.ConversationHistoryView;
 import az.ingress.core.entity.ConversationRating;
+import az.ingress.core.entity.Feedback;
 import az.ingress.core.enums.AdminConversationFilter;
 import az.ingress.core.enums.FeedbackRating;
 import az.ingress.core.exception.ConversationNotFoundException;
@@ -106,14 +107,17 @@ public class AdminConversationServiceImpl implements AdminConversationService {
             .map(ChatMessage::getUnansweredQuestionId)
             .filter(Objects::nonNull)
             .collect(Collectors.toSet());
-        Set<UUID> notHelpful = messages.isEmpty() ? Set.of()
+        // At most one active feedback per answer (unique index), so the map keys are unique
+        Map<UUID, Feedback> notHelpful = messages.isEmpty() ? Map.of()
             : feedbackRepository.findAllByChatMessageIdInAndRating(messages.stream().map(ChatMessage::getId).toList(), FeedbackRating.DOWN)
             .stream()
-            .map(feedback -> feedback.getChatMessage().getId())
-            .collect(Collectors.toSet());
+            .collect(Collectors.toMap(feedback -> feedback.getChatMessage().getId(), Function.identity()));
         return messages.stream()
-            .map(message -> AdminMessageResponse.of(conversationMapper.toDetailResponse(message),
-                unanswered.contains(message.getId()), notHelpful.contains(message.getId())))
+            .map(message -> {
+                Feedback negative = notHelpful.get(message.getId());
+                return AdminMessageResponse.of(conversationMapper.toDetailResponse(message), unanswered.contains(message.getId()),
+                    negative != null, negative == null ? null : negative.getComment());
+            })
             .toList();
     }
 

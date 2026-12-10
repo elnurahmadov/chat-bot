@@ -95,6 +95,7 @@ export interface UnansweredQuestion {
 export interface AdminMessage extends MessageDetail {
   unansweredByAi: boolean;
   negativeFeedback: boolean;
+  negativeFeedbackComment: string | null;
 }
 
 export interface Page<T> {

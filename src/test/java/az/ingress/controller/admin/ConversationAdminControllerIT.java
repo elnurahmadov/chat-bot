@@ -8,10 +8,13 @@ import static az.ingress.ChatTestSupport.currentConversationId;
 import static az.ingress.ChatTestSupport.stubModel;
 import static az.ingress.ChatTestSupport.upload;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.startsWith;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -183,6 +186,28 @@ class ConversationAdminControllerIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$[*].unansweredByAi", contains(false, false)));
         mockMvc.perform(get(BASE + "/{id}/messages", liked).header(ADMIN_HEADER, "it.admin"))
                 .andExpect(jsonPath("$[*].negativeFeedback", contains(false, false)));
+    }
+
+    @Test
+    void commentToNoFeedbackIsShownMaskedWithTheAnswer() throws Exception {
+        upload(mockMvc, "Kəşbek 3%-dir. " + UUID.randomUUID(), "Kəşbek", null);
+        String id = currentConversationId(mockMvc, "it.adm.down-comment");
+        String messageId = JsonPath.read(askOk(mockMvc, "it.adm.down-comment", id, "Kəşbek neçə faizdir?"), "$.messageId");
+        feedback("it.adm.down-comment", messageId, "DOWN");
+        mockMvc.perform(get(BASE + "/{id}/messages", id).header(ADMIN_HEADER, "it.admin"))
+                .andExpect(jsonPath("$[1].negativeFeedback").value(true))
+                .andExpect(jsonPath("$[1].negativeFeedbackComment").doesNotExist());
+
+        // The comment panel after "Xeyr" sends "No" again with the comment
+        mockMvc.perform(post("/api/v1/messages/{id}/feedback", messageId).header(CUSTOMER_HEADER, "it.adm.down-comment")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rating\":\"DOWN\",\"comment\":\"Məlumat köhnədir, yazın: ali@mail.az\"}"))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get(BASE + "/{id}/messages", id).header(ADMIN_HEADER, "it.admin"))
+                .andExpect(jsonPath("$[0].negativeFeedbackComment").doesNotExist())
+                .andExpect(jsonPath("$[1].negativeFeedback").value(true))
+                .andExpect(jsonPath("$[1].negativeFeedbackComment", allOf(startsWith("Məlumat köhnədir"), not(containsString("ali@mail.az")))));
     }
 
     @Test

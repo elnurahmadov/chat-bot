@@ -430,6 +430,12 @@ label {
   gap: 4px;
 }
 
+.rating__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .star {
   font-size: 1.8rem;
   line-height: 1;
@@ -656,6 +662,15 @@ label {
 
 .detail__mark--negative {
   color: #b42318;
+}
+
+.detail__feedback-comment {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .rating-summary {

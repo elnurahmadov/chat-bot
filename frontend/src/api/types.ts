@@ -117,4 +117,6 @@ export interface DocumentInfo {
   version: number;
   previousVersionId: string | null;
   createdAt: string;
+  /** False for documents uploaded before the original files were stored. */
+  fileAvailable: boolean;
 }

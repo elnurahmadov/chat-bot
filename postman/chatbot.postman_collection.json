@@ -1086,6 +1086,49 @@
           ]
         },
         {
+          "name": "Download document file",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Admin-Username",
+                "value": "{{adminUsername}}"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/documents/{{documentId}}/file",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "documents",
+                "{{documentId}}",
+                "file"
+              ]
+            },
+            "description": "The original file exactly as uploaded, as an attachment (Content-Disposition). Inactive document → 404 error.document.not-found; document uploaded before files were stored → 404 error.document.file-not-found."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Is an attachment', () => pm.expect(pm.response.headers.get('Content-Disposition')).to.include('attachment'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Remove document",
           "request": {
             "method": "DELETE",

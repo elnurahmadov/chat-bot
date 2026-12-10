@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Knowledge-base documents: upload and index, new versions, removal, list.
+ * Knowledge-base documents: upload and index, new versions, removal, list, download of the original file.
  * <p>
  * Old versions and removed documents are soft-deleted; their chunks are physically removed from
  * {@code vector_store}, which is an index rebuildable from the documents, not a business record.
@@ -16,7 +16,8 @@ import java.util.UUID;
 public interface DocumentIngestionService {
 
     /**
-     * Extracts the text, splits it into chunks, embeds and stores them. Identical files are rejected.
+     * Extracts the text, splits it into chunks, embeds and stores them; the original file is stored too. Identical files
+     * are rejected.
      */
     DocumentResponse upload(AdminContext admin, UploadCommand command);
 
@@ -37,6 +38,15 @@ public interface DocumentIngestionService {
      * Active documents, newest first.
      */
     List<DocumentResponse> list();
+
+    /**
+     * The original uploaded file of an active document. Throws {@code DocumentNotFoundException} if the document is not
+     * active and {@code DocumentFileNotFoundException} if it was uploaded before original files were stored.
+     */
+    DocumentFileContent file(UUID documentId);
+
+    record DocumentFileContent(String fileName, String contentType, byte[] content) {
+    }
 
     record UploadCommand(MultipartFile file, String title, String department, String accessLevel, String language) {
     }

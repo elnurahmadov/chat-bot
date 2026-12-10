@@ -90,6 +90,8 @@ export const az = {
     uploadNewVersion: 'Yeni versiyanı yüklə',
     keepEmptyNote: 'Boş saxlanılan sahələr köhnə versiyadan götürülür.',
     remove: 'Sənədi sil',
+    download: 'Faylı endir',
+    fileNotStored: 'Fayl saxlanılmayıb: sənəd fayllar saxlanılmazdan əvvəl yüklənib',
     confirmRemove: (title: string) => `"${title}" sənədi silinsin? Sənəd cavablarda artıq istifadə olunmayacaq.`,
     noDocuments: 'Sənəd yoxdur',
     chooseFile: 'Fayl seçin',

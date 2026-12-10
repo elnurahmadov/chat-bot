@@ -1,0 +1,67 @@
+databaseChangeLog:
+  - changeSet:
+      id: 20261210-01-create-document-file-table
+      author: elnur.ahmadov
+      comment: Original uploaded files of knowledge-base documents, so admins can download them
+      changes:
+        - createTable:
+            tableName: document_file
+            remarks: Original uploaded file of a knowledge-base document (one per document version)
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  remarks: Primary key (UUID v7)
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_document_file
+              - column:
+                  name: document_id
+                  type: uuid
+                  remarks: Document version this file was uploaded as
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_document_file_document
+                    references: document(id)
+              - column:
+                  name: content
+                  type: bytea
+                  remarks: File content exactly as uploaded
+                  constraints:
+                    nullable: false
+              - column:
+                  name: size_bytes
+                  type: bigint
+                  remarks: File size in bytes
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  remarks: Creation time
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  remarks: Last update time
+                  constraints:
+                    nullable: false
+              - column:
+                  name: deleted
+                  type: boolean
+                  defaultValueBoolean: false
+                  remarks: Soft-delete flag (hard delete is not allowed)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: deleted_at
+                  type: timestamptz
+                  remarks: Time of soft delete
+              - column:
+                  name: deleted_by
+                  type: varchar(100)
+                  remarks: Username that soft-deleted the row
+        - sql:
+            comment: One active file per document version
+            sql: CREATE UNIQUE INDEX ux_document_file_document_active ON document_file (document_id) WHERE deleted = false

@@ -153,6 +153,10 @@ Not yet implemented: query rewriting for follow-up questions, SSE streaming, out
   `previous_version_id` links the versions) and its chunks are removed from `vector_store`. `DELETE .../{id}` does
   the same with status `REMOVED`. An identical file (same `SHA-256`) as an active document is rejected (409).
   Planned: automatic identity by `source + externalId` for synced sources (Confluence, SharePoint, DMS).
+- **Original files**: every uploaded file (also each new version) is stored as uploaded in `document_file` (`bytea`,
+  same database; kept when the document is superseded or removed). Admins download it with
+  `GET /api/v1/admin/documents/{id}/file` (active documents only, attachment + `nosniff`). Documents uploaded before
+  2026-12-10 have no stored file (`fileAvailable: false`, 404 `error.document.file-not-found`).
 - **Streaming**: `/api/v1/chat/stream` returns Server-Sent Events (`Flux<ServerSentEvent<...>>`); sources are sent
   as a final event after the answer tokens.
 - **Distributed locking**: ShedLock prevents duplicate cron execution across instances.
@@ -202,7 +206,7 @@ db/changelog/
 - Changeset file naming: `YYYYMMDD-NN-short-description.yaml`. Never edit an already applied changeset — add a new one.
 - Every table and column must have a Liquibase `remarks`.
 - Core tables: `vector_store` (id uuid, content text, metadata jsonb, embedding vector(N)), `document`,
-  `conversation`, `chat_message`, `feedback`, `audit_log`, `shedlock`.
+  `document_file`, `conversation`, `chat_message`, `feedback`, `audit_log`, `shedlock`.
 
 ```bash
 # Start PostgreSQL (pgvector) + local model server

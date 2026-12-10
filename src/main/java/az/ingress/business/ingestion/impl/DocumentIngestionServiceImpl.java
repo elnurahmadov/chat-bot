@@ -3,7 +3,6 @@ package az.ingress.business.ingestion.impl;
 import az.ingress.business.dto.DocumentResponse;
 import az.ingress.business.ingestion.DocumentIngestionService;
 import az.ingress.business.mapper.DocumentMapper;
-import az.ingress.business.rag.ChunkMetadata;
 import az.ingress.business.repository.DocumentRepository;
 import az.ingress.core.configuration.ChatbotProperties;
 import az.ingress.core.entity.Document;
@@ -35,6 +34,18 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
+import static az.ingress.business.rag.ChunkMetadata.ACCESS_LEVEL;
+import static az.ingress.business.rag.ChunkMetadata.CHUNK_INDEX;
+import static az.ingress.business.rag.ChunkMetadata.DEPARTMENT;
+import static az.ingress.business.rag.ChunkMetadata.DOCUMENT_ID;
+import static az.ingress.business.rag.ChunkMetadata.EMBEDDING_MODEL;
+import static az.ingress.business.rag.ChunkMetadata.FILE_NAME;
+import static az.ingress.business.rag.ChunkMetadata.LANGUAGE;
+import static az.ingress.business.rag.ChunkMetadata.TITLE;
+import static az.ingress.core.enums.DocumentStatus.ACTIVE;
+import static az.ingress.core.enums.DocumentStatus.REMOVED;
+import static az.ingress.core.enums.DocumentStatus.SUPERSEDED;
+
 /**
  * ETL for manually uploaded documents: read (Tika) → split (TokenTextSplitter) → enrich metadata → embed + store
  * (VectorStore). The document row and its chunks are written in one transaction; so are a new version and the
@@ -56,17 +67,17 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
      */
     private static Map<String, Object> metadata(Document document, int chunkIndex) {
         Map<String, Object> metadata = new HashMap<>();
-        metadata.put(ChunkMetadata.DOCUMENT_ID, document.getId().toString());
-        metadata.put(ChunkMetadata.TITLE, document.getTitle());
-        metadata.put(ChunkMetadata.FILE_NAME, document.getFileName());
-        metadata.put(ChunkMetadata.ACCESS_LEVEL, document.getAccessLevel());
-        metadata.put(ChunkMetadata.EMBEDDING_MODEL, document.getEmbeddingModel());
-        metadata.put(ChunkMetadata.CHUNK_INDEX, chunkIndex);
+        metadata.put(DOCUMENT_ID, document.getId().toString());
+        metadata.put(TITLE, document.getTitle());
+        metadata.put(FILE_NAME, document.getFileName());
+        metadata.put(ACCESS_LEVEL, document.getAccessLevel());
+        metadata.put(EMBEDDING_MODEL, document.getEmbeddingModel());
+        metadata.put(CHUNK_INDEX, chunkIndex);
         if (document.getDepartment() != null) {
-            metadata.put(ChunkMetadata.DEPARTMENT, document.getDepartment());
+            metadata.put(DEPARTMENT, document.getDepartment());
         }
         if (document.getLanguage() != null) {
-            metadata.put(ChunkMetadata.LANGUAGE, document.getLanguage());
+            metadata.put(LANGUAGE, document.getLanguage());
         }
         return metadata;
     }
@@ -110,7 +121,7 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
         // New chunks are added before the old ones are removed; both happen in this transaction, so answers never see
         // a moment without the document, and a failure (e.g. the embedding model is down) keeps the old version.
         Document document = index(admin, command, previous);
-        retire(admin, previous, DocumentStatus.SUPERSEDED);
+        retire(admin, previous, SUPERSEDED);
         log.info("Document {} superseded by {} (version {})", previous.getId(), document.getId(), document.getVersion());
         return documentMapper.toResponse(document);
     }
@@ -120,7 +131,7 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
     public void remove(AdminContext admin, UUID documentId) {
         Document document = documentRepository.findById(documentId)
             .orElseThrow(() -> new DocumentNotFoundException(documentId));
-        retire(admin, document, DocumentStatus.REMOVED);
+        retire(admin, document, REMOVED);
         log.info("Document {} removed by {}", document.getId(), admin.username());
     }
 
@@ -163,7 +174,7 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
             document.setVersion(previous.getVersion() + 1);
             document.setPreviousVersionId(previous.getId());
         }
-        document.setStatus(DocumentStatus.ACTIVE);
+        document.setStatus(ACTIVE);
         document.setEmbeddingModel(properties.ingestion().embeddingModelName());
         document.setUploadedBy(admin.username());
         document = documentRepository.saveAndFlush(document);
@@ -185,7 +196,7 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
      */
     private void retire(AdminContext admin, Document document, DocumentStatus status) {
         vectorStore.delete(new FilterExpressionBuilder()
-            .eq(ChunkMetadata.DOCUMENT_ID, document.getId().toString())
+            .eq(DOCUMENT_ID, document.getId().toString())
             .build());
         document.setStatus(status);
         document.markDeleted(admin.username());

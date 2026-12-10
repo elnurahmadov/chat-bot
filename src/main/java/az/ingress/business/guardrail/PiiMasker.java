@@ -5,6 +5,8 @@ import org.springframework.stereotype.Component;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static java.util.regex.Pattern.CASE_INSENSITIVE;
+
 /**
  * Masks personal data in user input before it reaches the LLM, the logs or the database.
  * Heuristic, regex-based: card numbers (Luhn-checked), Azerbaijani IBANs, phone numbers, e-mails and FIN codes.
@@ -13,7 +15,7 @@ import java.util.regex.Pattern;
 public class PiiMasker {
 
     private static final Pattern EMAIL = Pattern.compile("[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+");
-    private static final Pattern IBAN = Pattern.compile("\\bAZ\\d{2}\\s?[A-Z]{4}(\\s?[A-Z0-9]{4}){5}\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern IBAN = Pattern.compile("\\bAZ\\d{2}\\s?[A-Z]{4}(\\s?[A-Z0-9]{4}){5}\\b", CASE_INSENSITIVE);
     private static final Pattern CARD = Pattern.compile("\\b\\d(?:[ -]?\\d){12,18}\\b");
     private static final Pattern PHONE = Pattern.compile(
         "(?<![\\w+])(?:\\+?994|0)[\\s-]?\\(?(?:10|12|50|51|55|60|70|77|99)\\)?[\\s-]?\\d{3}[\\s-]?\\d{2}[\\s-]?\\d{2}\\b");

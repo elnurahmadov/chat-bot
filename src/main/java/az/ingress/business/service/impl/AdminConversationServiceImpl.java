@@ -1,6 +1,5 @@
 package az.ingress.business.service.impl;
 
-import az.ingress.business.dto.AdminConversationFilter;
 import az.ingress.business.dto.AdminConversationFilterCountsResponse;
 import az.ingress.business.dto.AdminConversationResponse;
 import az.ingress.business.dto.AdminMessageResponse;
@@ -14,6 +13,7 @@ import az.ingress.business.service.AdminConversationService;
 import az.ingress.core.entity.ChatMessage;
 import az.ingress.core.entity.ConversationHistoryView;
 import az.ingress.core.entity.ConversationRating;
+import az.ingress.core.enums.AdminConversationFilter;
 import az.ingress.core.enums.FeedbackRating;
 import az.ingress.core.exception.ConversationNotFoundException;
 import az.ingress.core.security.AdminContext;
@@ -26,7 +26,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -34,6 +33,8 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+
+import static java.util.Locale.ROOT;
 
 @Service
 @RequiredArgsConstructor
@@ -49,20 +50,28 @@ public class AdminConversationServiceImpl implements AdminConversationService {
     private final FeedbackRepository feedbackRepository;
     private final ConversationMapper conversationMapper;
 
+    /**
+     * Letter case, repeated or surrounding spaces and the punctuation at the end do not make a question different.
+     */
+    static String normalize(String question) {
+        String text = SPACES.matcher(question.strip()).replaceAll(" ").toLowerCase(ROOT);
+        return TRAILING_PUNCTUATION.matcher(text).replaceAll("");
+    }
+
     @Override
     public Page<AdminConversationResponse> list(AdminContext admin, AdminConversationFilter filter, Pageable pageable) {
         Page<ConversationHistoryView> page = filter == null
             ? historyRepository.findAllByOrderByCreatedAtDesc(pageable)
             : switch (filter) {
-                case HANDED_OFF -> historyRepository.findHandedOff(pageable);
-                case NEGATIVE_FEEDBACK -> historyRepository.findWithNegativeFeedback(pageable);
-                case LOW_RATING -> historyRepository.findWithLowRating(pageable);
-            };
+            case HANDED_OFF -> historyRepository.findHandedOff(pageable);
+            case NEGATIVE_FEEDBACK -> historyRepository.findWithNegativeFeedback(pageable);
+            case LOW_RATING -> historyRepository.findWithLowRating(pageable);
+        };
 
         List<UUID> ids = page.getContent().stream().map(ConversationHistoryView::getId).toList();
         Map<UUID, ConversationRating> ratings = ids.isEmpty() ? Map.of()
             : ratingRepository.findAllByConversationIdIn(ids).stream()
-                .collect(Collectors.toMap(ConversationRating::getConversationId, Function.identity(), (first, second) -> first));
+            .collect(Collectors.toMap(ConversationRating::getConversationId, Function.identity(), (first, second) -> first));
         return page.map(conversation -> {
             AdminConversationResponse response = conversationMapper.toAdminResponse(conversation);
             ConversationRating rating = ratings.get(conversation.getId());
@@ -99,9 +108,9 @@ public class AdminConversationServiceImpl implements AdminConversationService {
             .collect(Collectors.toSet());
         Set<UUID> notHelpful = messages.isEmpty() ? Set.of()
             : feedbackRepository.findAllByChatMessageIdInAndRating(messages.stream().map(ChatMessage::getId).toList(), FeedbackRating.DOWN)
-                .stream()
-                .map(feedback -> feedback.getChatMessage().getId())
-                .collect(Collectors.toSet());
+            .stream()
+            .map(feedback -> feedback.getChatMessage().getId())
+            .collect(Collectors.toSet());
         return messages.stream()
             .map(message -> AdminMessageResponse.of(conversationMapper.toDetailResponse(message),
                 unanswered.contains(message.getId()), notHelpful.contains(message.getId())))
@@ -125,13 +134,5 @@ public class AdminConversationServiceImpl implements AdminConversationService {
             .sorted(Comparator.comparingLong(UnansweredQuestionResponse::timesAsked).reversed()
                 .thenComparing(UnansweredQuestionResponse::lastAskedAt, Comparator.reverseOrder()))
             .toList();
-    }
-
-    /**
-     * Letter case, repeated or surrounding spaces and the punctuation at the end do not make a question different.
-     */
-    static String normalize(String question) {
-        String text = SPACES.matcher(question.strip()).replaceAll(" ").toLowerCase(Locale.ROOT);
-        return TRAILING_PUNCTUATION.matcher(text).replaceAll("");
     }
 }

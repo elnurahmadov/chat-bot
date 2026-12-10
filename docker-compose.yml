@@ -3,7 +3,7 @@ services:
   postgres:
     image: pgvector/pgvector:pg17
     container_name: chatbot-postgres
-    # Columns are timestamptz (absolute instants); this only sets the zone DB clients see them in (UTC+4, not UTC)
+    # Columns are timestamp (absolute instants); this only sets the zone DB clients see them in (UTC+4, not UTC)
     command: ["postgres", "-c", "timezone=Asia/Baku", "-c", "log_timezone=Asia/Baku"]
     environment:
       TZ: Asia/Baku

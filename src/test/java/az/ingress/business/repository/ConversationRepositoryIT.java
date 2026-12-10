@@ -85,7 +85,7 @@ class ConversationRepositoryIT extends AbstractIntegrationTest {
 
     private static Conversation newConversation(String customerId) {
         Conversation conversation = new Conversation();
-        conversation.setEmployeeUsername(customerId);
+        conversation.setCustomerId(customerId);
         conversation.setTitle("Test");
         conversation.setStatus(ConversationStatus.AI_ACTIVE);
         conversation.setExpiresAt(Instant.now().plus(1, ChronoUnit.DAYS));

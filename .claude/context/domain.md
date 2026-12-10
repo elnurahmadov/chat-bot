@@ -58,7 +58,7 @@ Expected load: **200–500 users** in Phase 1.
 
 - **Document** — title, source, externalId, department, accessLevel, language, version, effectiveDate,
   expiryDate, contentHash, status (`ACTIVE`, `EXPIRED`, `REMOVED`), uploadedBy, timestamps, soft-delete flag.
-- **Conversation** — owner (customer id, column `employee_username` kept), title, status (`AI_ACTIVE`,
+- **Conversation** — owner (customer id, column `customer_id`), title, status (`AI_ACTIVE`,
   `WAITING_OPERATOR`, `WITH_OPERATOR`, `CLOSED`), close reason, AI session end, operator, timestamps, soft-delete flag.
 - **ChatMessage** — conversation, role (USER / ASSISTANT / OPERATOR / SYSTEM notice), content (customer text masked),
   operator username, retrieved chunk ids, model name, token usage, latency, timestamps.

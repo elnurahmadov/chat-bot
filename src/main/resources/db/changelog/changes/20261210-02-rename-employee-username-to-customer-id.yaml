@@ -1,0 +1,46 @@
+databaseChangeLog:
+  - changeSet:
+      id: 20261210-02-rename-employee-username-to-customer-id
+      author: elnur.ahmadov
+      comment: >-
+        The chatbot serves bank customers, not employees: the owner columns are renamed from employee_username to
+        customer_id and the remarks left from the employee phase are updated. Data is kept (rename only).
+      changes:
+        - renameColumn:
+            tableName: conversation
+            oldColumnName: employee_username
+            newColumnName: customer_id
+            columnDataType: varchar(100)
+            remarks: Customer id of the conversation owner (X-Customer-Id)
+        - sql:
+            comment: Index name follows the renamed column
+            sql: ALTER INDEX ix_conversation_employee_username RENAME TO ix_conversation_customer_id
+        - renameColumn:
+            tableName: feedback
+            oldColumnName: employee_username
+            newColumnName: customer_id
+            columnDataType: varchar(100)
+            remarks: Customer id of the customer who gave the feedback (owner of the conversation)
+        - setTableRemarks:
+            tableName: feedback
+            remarks: >-
+              Customer feedback on an assistant answer. One active row per answer; changing the rating soft-deletes
+              the previous row
+        - setColumnRemarks:
+            tableName: feedback
+            columnName: comment
+            columnDataType: varchar(1000)
+            remarks: Optional comment of the customer, stored PII-masked
+      rollback:
+        - sql:
+            sql: ALTER INDEX ix_conversation_customer_id RENAME TO ix_conversation_employee_username
+        - renameColumn:
+            tableName: conversation
+            oldColumnName: customer_id
+            newColumnName: employee_username
+            columnDataType: varchar(100)
+        - renameColumn:
+            tableName: feedback
+            oldColumnName: customer_id
+            newColumnName: employee_username
+            columnDataType: varchar(100)

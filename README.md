@@ -91,7 +91,7 @@ The service starts on `http://localhost:8080/chatbot`. Swagger UI: `http://local
 | `LLM_CHAT_MODEL`       | Chat model name                               | `qwen2.5:14b`                               |
 | `LLM_EMBEDDING_MODEL`  | Embedding model name                          | `bge-m3`                                    |
 | `EMBEDDING_DIMENSIONS` | Vector size (must match Liquibase changeset)  | `1024`                                      |
-| `JWT_ISSUER_URI`       | Identity provider issuer                      | `https://sso.bank.az/realms/employees`      |
+| `JWT_ISSUER_URI`       | Identity provider issuer                      | `https://sso.bank.az/realms/customers`      |
 
 ## API (v1)
 

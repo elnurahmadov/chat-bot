@@ -28,7 +28,7 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, UUID> 
      */
     @Query("""
         select m from ChatMessage m join fetch m.conversation c
-        where m.id = :id and c.employeeUsername = :customerId and c.deleted = false
+        where m.id = :id and c.customerId = :customerId and c.deleted = false
         """)
     Optional<ChatMessage> findOwn(@Param("id") UUID id, @Param("customerId") String customerId);
 

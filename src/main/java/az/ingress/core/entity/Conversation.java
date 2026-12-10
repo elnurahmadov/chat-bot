@@ -23,10 +23,10 @@ import java.time.Instant;
 public class Conversation extends BaseEntity {
 
     /**
-     * Customer id of the owner. The column name is kept from the employee phase.
+     * Customer id of the owner (X-Customer-Id).
      */
-    @Column(name = "employee_username", nullable = false, length = 100)
-    private String employeeUsername;
+    @Column(name = "customer_id", nullable = false, length = 100)
+    private String customerId;
 
     @Column(name = "title", length = 255)
     private String title;

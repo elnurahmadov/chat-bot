@@ -16,7 +16,7 @@ import java.util.UUID;
 
 /**
  * Read-only view of the {@code conversation} table for the admin chat history. Unlike {@link Conversation} it is not
- * filtered by the soft-delete flag: the history shows conversations deleted in the employee phase too.
+ * filtered by the soft-delete flag: the history also shows conversations soft-deleted by earlier versions.
  */
 @Getter
 @Entity
@@ -28,7 +28,7 @@ public class ConversationHistoryView {
     @Column(name = "id")
     private UUID id;
 
-    @Column(name = "employee_username")
+    @Column(name = "customer_id")
     private String customerId;
 
     @Column(name = "title")

@@ -14,7 +14,7 @@ import lombok.Setter;
 import org.hibernate.annotations.SQLRestriction;
 
 /**
- * Feedback of an employee on an assistant answer. At most one active row per answer: a new rating soft-deletes the
+ * Feedback of a customer on an assistant answer. At most one active row per answer: a new rating soft-deletes the
  * previous one, so the history stays in the database.
  */
 @Getter
@@ -28,8 +28,8 @@ public class Feedback extends BaseEntity {
     @JoinColumn(name = "chat_message_id", nullable = false, updatable = false)
     private ChatMessage chatMessage;
 
-    @Column(name = "employee_username", nullable = false, updatable = false, length = 100)
-    private String employeeUsername;
+    @Column(name = "customer_id", nullable = false, updatable = false, length = 100)
+    private String customerId;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "rating", nullable = false, length = 10)

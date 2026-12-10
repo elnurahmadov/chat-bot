@@ -30,7 +30,6 @@ public interface ConversationMapper {
 
     List<MessageDetailResponse> toDetailResponses(List<ChatMessage> messages);
 
-    @Mapping(target = "customerId", source = "employeeUsername")
     OperatorConversationResponse toOperatorResponse(Conversation conversation);
 
     List<OperatorConversationResponse> toOperatorResponses(List<Conversation> conversations);

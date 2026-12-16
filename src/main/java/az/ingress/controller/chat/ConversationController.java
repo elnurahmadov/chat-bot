@@ -64,8 +64,11 @@ public class ConversationController {
 
     @PostMapping("/{id}/rating")
     @ResponseStatus(CREATED)
-    @Operation(summary = "Rate the conversation with the AI (1-5 stars + optional comment) and close it",
-        description = "409 when the conversation is closed or has been handed off to an operator.")
+    @Operation(summary = "Rate the conversation with the AI (1-5 stars + optional comment); an open one is closed",
+        description = "An open AI conversation is closed (RATED). A conversation the customer ended by saying goodbye "
+            + "(CLOSED, CUSTOMER_ENDED) can be rated once within closed-view-duration and keeps its close reason. "
+            + "409 when the conversation has been handed off to an operator, is closed for another reason, is already "
+            + "rated or the view period is over.")
     public ConversationRatingResponse rate(@Parameter(hidden = true) CustomerContext customer, @PathVariable UUID id,
                                            @Valid @RequestBody RateConversationRequest request) {
         return conversationService.rate(customer, id, request);

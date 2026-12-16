@@ -72,6 +72,10 @@ chatbot:
   rag:
     top-k: 5
     similarity-threshold: 0.5
+    # A bank question (classifier: BANK_RELATED) the new question alone found nothing for is searched again with the
+    # customer's previous question + the new one, for follow-ups such as "bəs məbləğ?". Search only: the model and the
+    # stored question get the new question alone. false: such a question is handed off directly.
+    include-previous-question: true
   chat:
     max-history-messages: 6
   guardrail:

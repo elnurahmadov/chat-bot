@@ -13,6 +13,8 @@ import az.ingress.business.service.ConversationService;
 import az.ingress.core.configuration.ChatbotProperties;
 import az.ingress.core.entity.ChatMessage;
 import az.ingress.core.entity.ChatMessageSource;
+import az.ingress.core.enums.CloseReason;
+import az.ingress.core.enums.QuestionCategory;
 import az.ingress.core.exception.ModelUnavailableException;
 import az.ingress.core.exception.QuestionTooLongException;
 import az.ingress.core.prompt.PromptTemplates;
@@ -46,8 +48,9 @@ import static az.ingress.core.prompt.PromptTemplates.NO_ANSWER_MARKER;
 
 /**
  * One question → AI answer, fixed reply or handoff to the operators:
- * length check → in-flight limit → PII masking → store question → (handed off: stop) → retrieve (access-filtered) →
- * no chunks: classify → chunks: LLM (its "no answer" marker hands off) → store reply with source and audit data.
+ * length check → in-flight limit → PII masking → store question → (handed off: stop) → retrieve with the question →
+ * no chunks: classify (bank question: retrieve again with the previous question too) → chunks: LLM (its "no answer"
+ * marker hands off) → store reply with source and audit data.
  * Deliberately not transactional: the LLM call can take minutes and must not hold a DB connection.
  */
 @Slf4j
@@ -96,6 +99,24 @@ public class ChatServiceImpl implements ChatService {
         return value == null ? null : UUID.fromString(value.toString());
     }
 
+    /**
+     * Text of the vector search: the customer's last question in the history (already masked) + a space + the new
+     * question, so that a short follow-up ("bəs məbləğ?") finds the chunks of the topic asked before. Only the new
+     * question when disabled or when the history has no customer question.
+     */
+    static String searchQuery(boolean includePreviousQuestion, List<ChatTurn.HistoryMessage> history, String question) {
+        if (!includePreviousQuestion) {
+            return question;
+        }
+        for (int i = history.size() - 1; i >= 0; i--) {
+            ChatTurn.HistoryMessage message = history.get(i);
+            if (message.role() == USER && StringUtils.hasText(message.content())) {
+                return message.content().strip() + " " + question;
+            }
+        }
+        return question;
+    }
+
     private static long elapsedMs(long startNanos) {
         return (System.nanoTime() - startNanos) / 1_000_000;
     }
@@ -115,15 +136,30 @@ public class ChatServiceImpl implements ChatService {
 
             if (turn.answeredByOperator()) {
                 log.info("Question stored for the operator: conversation={}, status={}", turn.conversationId(), turn.status());
-                return new ChatAnswerResponse(turn.conversationId(), turn.status(), null, null, null, null);
+                return new ChatAnswerResponse(turn.conversationId(), turn.status(), null, null, null, null, false);
             }
 
             long start = System.nanoTime();
             List<Document> documents = retrieve(maskedQuestion);
             return documents.isEmpty()
-                ? replyWithoutDocuments(turn, maskedQuestion, start)
-                : replyFromDocuments(turn, maskedQuestion, documents, start);
+                ? replyWithoutDocuments(customer, turn, maskedQuestion, start)
+                : replyFromDocuments(turn, maskedQuestion, documents, null, start);
         }
+    }
+
+    /**
+     * Second search for a {@link QuestionCategory#BANK_RELATED} question the new question alone found nothing for: the
+     * previous customer question + the new one, so that a short follow-up ("bəs məbləğ?") finds the chunks of the topic
+     * asked before. Empty when disabled or there is no previous customer question. The combined text is used for the
+     * search only: the model and the stored question get the new question alone.
+     */
+    private List<Document> retrieveWithPreviousQuestion(List<ChatTurn.HistoryMessage> history, String question) {
+        String combined = searchQuery(properties.rag().includePreviousQuestion(), history, question);
+        if (combined.equals(question)) {
+            return List.of();
+        }
+        log.debug("Bank question without chunks, searching again with the previous question");
+        return retrieve(combined);
     }
 
     private List<Document> retrieve(String question) {
@@ -136,29 +172,60 @@ public class ChatServiceImpl implements ChatService {
     }
 
     /**
-     * Nothing relevant in the knowledge base: the question is classified, only questions about the bank go to the
-     * operators.
+     * Nothing relevant in the knowledge base for the question alone: the question is classified. Fixed reply for
+     * everything but a question about the bank; such a question is searched again together with the previous customer
+     * question (a follow-up), and goes to the operators when that finds nothing either or the model has no answer.
      */
-    private ChatAnswerResponse replyWithoutDocuments(ChatTurn turn, String question, long start) {
+    private ChatAnswerResponse replyWithoutDocuments(CustomerContext customer, ChatTurn turn, String question, long start) {
         QuestionClassifier.Classification classification;
         try {
-            classification = questionClassifier.classify(turn.history(), question);
+            classification = questionClassifier.classify(turn.history(), question, message("chat.reply-language"));
         } catch (RuntimeException ex) {
             log.error("Question classification failed", ex);
             throw new ModelUnavailableException(ex);
         }
-        String fixedReplyKey = switch (classification.category()) {
-            case NOT_BANK_RELATED -> "chat.not-bank-related";
-            case SMALL_TALK -> "chat.small-talk";
-            case ABOUT_ASSISTANT -> "chat.about-assistant";
+        if (classification.category() == QuestionCategory.BANK_RELATED) {
+            List<Document> documents = retrieveWithPreviousQuestion(turn.history(), question);
+            if (!documents.isEmpty()) {
+                return replyFromDocuments(turn, question, documents, classification, start);
+            }
+        }
+        String fixedReply = switch (classification.category()) {
+            // The topic is already cleaned by the classifier; without one the general refusal is used
+            case NOT_BANK_RELATED -> classification.topic() == null
+                ? message("chat.not-bank-related")
+                : message("chat.not-bank-related-topic", classification.topic());
+            case ABUSIVE -> message("chat.abusive");
+            case GOODBYE -> message("chat.goodbye");
+            case THANKS -> message("chat.thanks");
+            case SMALL_TALK -> message("chat.small-talk");
+            case ABOUT_ASSISTANT -> message("chat.about-assistant");
             case BANK_RELATED -> null;
         };
-        AnswerRecord record = new AnswerRecord(fixedReplyKey == null ? message("chat.handed-off") : message(fixedReplyKey),
+        AnswerRecord record = new AnswerRecord(fixedReply == null ? message("chat.handed-off") : fixedReply,
             classification.modelName(), classification.promptTokens(), classification.completionTokens(), elapsedMs(start), List.of());
-        return fixedReplyKey == null ? handOff(turn, record) : saveAnswer(turn, record);
+        if (fixedReply == null) {
+            return handOff(turn, record);
+        }
+        return classification.category() == QuestionCategory.GOODBYE ? endByCustomer(customer, turn, record) : saveAnswer(turn, record);
     }
 
-    private ChatAnswerResponse replyFromDocuments(ChatTurn turn, String question, List<Document> documents, long start) {
+    /**
+     * The customer said goodbye: the reply is stored and the conversation closed ({@code CUSTOMER_ENDED}); the UI then
+     * offers the star rating. No rating is requested when the conversation could not be closed (e.g. it expired meanwhile).
+     */
+    private ChatAnswerResponse endByCustomer(CustomerContext customer, ChatTurn turn, AnswerRecord answer) {
+        ChatMessage saved = conversationService.saveAnswerAndEnd(turn.conversationId(), customer.customerId(), answer);
+        log.info("Conversation {} ended by the customer, message={}", turn.conversationId(), saved.getId());
+        return answerResponse(turn, saved, answer, saved.getConversation().getCloseReason() == CloseReason.CUSTOMER_ENDED);
+    }
+
+    /**
+     * @param classification the classification made before a follow-up search ({@code null} when the question alone found
+     *                       chunks); its tokens are added to the audit data of the answer
+     */
+    private ChatAnswerResponse replyFromDocuments(ChatTurn turn, String question, List<Document> documents,
+                                                  QuestionClassifier.Classification classification, long start) {
         log.info("Calling LLM: conversation={}, chunks={}, history={} (can take minutes on CPU-only model servers)",
             turn.conversationId(), documents.size(), turn.history().size());
         ChatResponse response;
@@ -176,24 +243,34 @@ public class ChatServiceImpl implements ChatService {
         }
 
         String text = response == null || response.getResult() == null ? null : response.getResult().getOutput().getText();
-        if (response != null && text != null && text.contains(ABOUT_ASSISTANT_MARKER)) {
+        // getUsage() is never null: Spring AI returns EmptyUsage (0 tokens) when the model reports none
+        Usage usage = response == null ? null : response.getMetadata().getUsage();
+        String model = response == null ? null : response.getMetadata().getModel();
+        Integer promptTokens = plus(usage == null ? null : usage.getPromptTokens(),
+            classification == null ? null : classification.promptTokens());
+        Integer completionTokens = plus(usage == null ? null : usage.getCompletionTokens(),
+            classification == null ? null : classification.completionTokens());
+        if (text != null && text.contains(ABOUT_ASSISTANT_MARKER)) {
             // A question about the assistant itself: the fixed reply, not built from the retrieved documents
-            Usage usage = response.getMetadata().getUsage();
-            return saveAnswer(turn, new AnswerRecord(message("chat.about-assistant"), response.getMetadata().getModel(),
-                usage.getPromptTokens(), usage.getCompletionTokens(), elapsedMs(start), List.of()));
+            return saveAnswer(turn, new AnswerRecord(message("chat.about-assistant"), model, promptTokens, completionTokens,
+                elapsedMs(start), List.of()));
         }
-        if (response == null || !StringUtils.hasText(text) || text.contains(NO_ANSWER_MARKER)) {
-            Usage usage = response == null ? null : response.getMetadata().getUsage();
-            return handOff(turn, new AnswerRecord(message("chat.handed-off"),
-                response == null ? null : response.getMetadata().getModel(),
-                usage == null ? null : usage.getPromptTokens(),
-                usage == null ? null : usage.getCompletionTokens(),
+        if (!StringUtils.hasText(text) || text.contains(NO_ANSWER_MARKER)) {
+            return handOff(turn, new AnswerRecord(message("chat.handed-off"), model, promptTokens, completionTokens,
                 elapsedMs(start), toSources(documents)));
         }
-        // getUsage() is never null: Spring AI returns EmptyUsage (0 tokens) when the model reports none
-        Usage usage = response.getMetadata().getUsage();
-        return saveAnswer(turn, new AnswerRecord(text.strip(), response.getMetadata().getModel(),
-            usage.getPromptTokens(), usage.getCompletionTokens(), elapsedMs(start), toSources(documents)));
+        return saveAnswer(turn, new AnswerRecord(text.strip(), model, promptTokens, completionTokens, elapsedMs(start),
+            toSources(documents)));
+    }
+
+    /**
+     * Sum of the token counts of two model calls; {@code null} only when neither reported one.
+     */
+    private static Integer plus(Integer a, Integer b) {
+        if (a == null) {
+            return b;
+        }
+        return b == null ? a : a + b;
     }
 
     private ChatAnswerResponse saveAnswer(ChatTurn turn, AnswerRecord answer) {
@@ -201,8 +278,12 @@ public class ChatServiceImpl implements ChatService {
         log.info("Chat answer saved: conversation={}, message={}, model={}, promptTokens={}, completionTokens={}, {} ms",
             turn.conversationId(), saved.getId(), answer.modelName(), answer.promptTokens(), answer.completionTokens(),
             answer.latencyMs());
+        return answerResponse(turn, saved, answer, false);
+    }
+
+    private ChatAnswerResponse answerResponse(ChatTurn turn, ChatMessage saved, AnswerRecord answer, boolean ratingRequested) {
         return new ChatAnswerResponse(turn.conversationId(), saved.getConversation().getStatus(), saved.getId(),
-            ASSISTANT, answer.content(), message("chat.disclaimer"));
+            ASSISTANT, answer.content(), message("chat.disclaimer"), ratingRequested);
     }
 
     /**
@@ -213,12 +294,12 @@ public class ChatServiceImpl implements ChatService {
         AnswerRecord notice = reply.unanswered(turn.questionId());
         return conversationService.handOff(turn.conversationId(), notice)
             .map(saved -> new ChatAnswerResponse(turn.conversationId(), saved.getConversation().getStatus(), saved.getId(),
-                SYSTEM, notice.content(), null))
+                SYSTEM, notice.content(), null, false))
             .orElseGet(() -> saveAnswer(turn, new AnswerRecord(message("chat.no-information"), notice.modelName(),
                 notice.promptTokens(), notice.completionTokens(), notice.latencyMs(), notice.sources(), notice.unansweredQuestionId())));
     }
 
-    private String message(String key) {
-        return messageSource.getMessage(key, null, key, LocaleContextHolder.getLocale());
+    private String message(String key, Object... args) {
+        return messageSource.getMessage(key, args, key, LocaleContextHolder.getLocale());
     }
 }

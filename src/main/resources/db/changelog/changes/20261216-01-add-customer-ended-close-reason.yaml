@@ -1,0 +1,28 @@
+databaseChangeLog:
+  - changeSet:
+      id: 20261216-01-add-customer-ended-close-reason
+      author: elnur.ahmadov
+      comment: >-
+        A conversation with the AI is closed when the customer says goodbye (close reason CUSTOMER_ENDED); it can
+        still be rated while the customer can view it
+      changes:
+        - sql:
+            sql: ALTER TABLE conversation DROP CONSTRAINT ck_conversation_close_reason
+        - sql:
+            sql: >-
+              ALTER TABLE conversation ADD CONSTRAINT ck_conversation_close_reason
+              CHECK (close_reason IN ('RATED', 'EXPIRED', 'OPERATOR_CLOSED', 'CUSTOMER_INACTIVE', 'CUSTOMER_ENDED'))
+        - setColumnRemarks:
+            tableName: conversation
+            columnName: close_reason
+            columnDataType: varchar(30)
+            remarks: >-
+              Why the conversation was closed - RATED, EXPIRED, OPERATOR_CLOSED, CUSTOMER_INACTIVE or CUSTOMER_ENDED
+              (the customer said goodbye to the AI)
+      rollback:
+        - sql:
+            sql: ALTER TABLE conversation DROP CONSTRAINT ck_conversation_close_reason
+        - sql:
+            sql: >-
+              ALTER TABLE conversation ADD CONSTRAINT ck_conversation_close_reason
+              CHECK (close_reason IN ('RATED', 'EXPIRED', 'OPERATOR_CLOSED', 'CUSTOMER_INACTIVE'))

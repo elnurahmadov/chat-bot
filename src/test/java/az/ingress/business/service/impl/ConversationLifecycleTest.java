@@ -21,7 +21,7 @@ class ConversationLifecycleTest {
 
     static ChatbotProperties properties() {
         return new ChatbotProperties(
-                new ChatbotProperties.Rag(5, 0.5),
+                new ChatbotProperties.Rag(5, 0.5, true),
                 new ChatbotProperties.Chat(6),
                 new ChatbotProperties.Guardrail(500, 5),
                 new ChatbotProperties.Ingestion(500, 50, "INTERNAL", "bge-m3"),

@@ -63,6 +63,9 @@ class ConversationAdminControllerIT extends AbstractIntegrationTest {
         String documentId = upload(mockMvc, "Kəşbek 2%-dir. " + UUID.randomUUID(), "Kəşbek", "PUBLIC");
         String id = currentConversationId(mockMvc, "it.adm.flow");
         askOk(mockMvc, "it.adm.flow", id, "Kəşbek neçə faizdir?");
+        // The bank question finds nothing alone and is searched again with the previous question, which finds the
+        // cashback chunks; they do not answer it, so the model replies "no answer" and the conversation is handed off
+        stubModel(chatModel, "[[NO_ANSWER]]", "BANK_RELATED");
         askOk(mockMvc, "it.adm.flow", id, "Kredit kartının limiti necə artırılır?");
         mockMvc.perform(post("/api/v1/operator/conversations/{id}/take", id).header(OPERATOR_HEADER, "it.adm.op"))
                 .andExpect(status().isOk());

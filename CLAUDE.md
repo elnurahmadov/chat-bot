@@ -79,16 +79,29 @@ Customer (UI) ──(header today, JWT later)──> ChatController  POST /api/v
                                         messages, store the masked question)
       → handed off (WAITING_OPERATOR / WITH_OPERATOR)? → stop: the question waits for the operator, NO LLM call
       → DocumentRetrievalService       (VectorStoreDocumentRetriever: topK, similarityThreshold; every active
-                                        document — no access-level filter, the chatbot serves customers only)
-      → no chunks?  → QuestionClassifier (classify-question-*.st, history + question as delimited data):
-                        NOT_BANK_RELATED → fixed refusal | SMALL_TALK → fixed polite reply |
-                        ABOUT_ASSISTANT → fixed "what I can answer" reply | BANK_RELATED → handoff
+                                        document — no access-level filter, the chatbot serves customers only),
+                                        searched with the new question alone
+      → no chunks?  → QuestionClassifier (classify-question-*.st, history + question as delimited data, plus the
+                                        language of the reply template — chat.reply-language of the request locale):
+                        labels checked in the order ABUSIVE → GOODBYE → THANKS → SMALL_TALK → ABOUT_ASSISTANT →
+                        NOT_BANK_RELATED → BANK_RELATED (a message with a question is never one of the first four):
+                        ABUSIVE → fixed apology, no handoff | THANKS → fixed reply | SMALL_TALK (greeting) → fixed
+                        polite reply | ABOUT_ASSISTANT → fixed "what I can answer" reply |
+                        GOODBYE → fixed goodbye + ConversationService.saveAnswerAndEnd (CLOSED, CUSTOMER_ENDED,
+                                  ratingRequested = true; rating allowed once within closed-view-duration) |
+                        NOT_BANK_RELATED → fixed refusal naming the topic (written in that language; no usable topic →
+                                           general refusal)
+                        (no second search for these) |
+                        BANK_RELATED → rag.include-previous-question on: search again with the customer's previous
+                                       question + the new one → chunks: ChatClient as below (QUESTION = the new
+                                       question alone) | none: handoff;  setting off: handoff
       → chunks      → ChatClient: system-prompt.st + history messages + user-prompt.st
                                   (chunks in <<<DOCUMENTS, question in <<<QUESTION — delimited data)
                       reply contains [[NO_ANSWER]] (PromptTemplates.NO_ANSWER_MARKER) → handoff
                       reply contains [[ABOUT_ASSISTANT]] (ABOUT_ASSISTANT_MARKER) → fixed "what I can answer" reply
       → ConversationService.saveAnswer / handOff (short tx: answer or SYSTEM notice, model, tokens, latency, chunks)
-  → Response: conversationStatus + reply (ASSISTANT answer or SYSTEM notice) + disclaimer; NO sources for customers
+  → Response: conversationStatus + reply (ASSISTANT answer or SYSTEM notice) + disclaimer + ratingRequested;
+              NO sources for customers
 ```
 
 Retrieval and history are done explicitly in `ChatService` rather than through `RetrievalAugmentationAdvisor` /
@@ -271,8 +284,9 @@ pattern / JUnit tag `rag-eval`); `ragEval` is not part of `check`.
 - `dev` / `uat` / `prod` — values injected from environment / Vault.
 
 Custom properties (prefix `chatbot.`, bound to `core/configuration/ChatbotProperties`): `rag.top-k`,
-`rag.similarity-threshold`, `chat.max-history-messages`, `guardrail.max-question-length`,
-`guardrail.max-in-flight-questions`, `ingestion.chunk-size`, `ingestion.chunk-overlap`,
+`rag.similarity-threshold`, `rag.include-previous-question` (default `true`: a bank question the new question alone
+found nothing for is searched again with the customer's previous question), `chat.max-history-messages`,
+`guardrail.max-question-length`, `guardrail.max-in-flight-questions`, `ingestion.chunk-size`, `ingestion.chunk-overlap`,
 `ingestion.default-access-level`, `ingestion.embedding-model-name`,
 `conversation.ai-session-duration`, `conversation.closed-view-duration`, `conversation.customer-reply-timeout`. Planned: `rag.max-context-tokens`, `audit.retention-days`.
 

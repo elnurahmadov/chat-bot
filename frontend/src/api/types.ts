@@ -1,5 +1,5 @@
 export type ConversationStatus = 'AI_ACTIVE' | 'WAITING_OPERATOR' | 'WITH_OPERATOR' | 'CLOSED';
-export type CloseReason = 'RATED' | 'EXPIRED' | 'OPERATOR_CLOSED' | 'CUSTOMER_INACTIVE';
+export type CloseReason = 'RATED' | 'EXPIRED' | 'OPERATOR_CLOSED' | 'CUSTOMER_INACTIVE' | 'CUSTOMER_ENDED';
 export type MessageRole = 'USER' | 'ASSISTANT' | 'OPERATOR' | 'SYSTEM';
 
 export interface Conversation {
@@ -32,6 +32,8 @@ export interface ChatAnswer {
   role: MessageRole | null;
   answer: string | null;
   disclaimer: string | null;
+  /** The customer said goodbye: the conversation is closed (CUSTOMER_ENDED), offer the star rating. */
+  ratingRequested: boolean;
 }
 
 export interface Source {

@@ -33,6 +33,7 @@ export const az = {
     EXPIRED: 'Vaxtı doldu',
     OPERATOR_CLOSED: 'Operator bağladı',
     CUSTOMER_INACTIVE: 'Müştəri cavab vermədi',
+    CUSTOMER_ENDED: 'Müştəri bitirdi',
   },
   customer: {
     title: 'Chatbot',

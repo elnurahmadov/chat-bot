@@ -28,6 +28,8 @@ Expected load: **200–500 users** in Phase 1.
 - Handoff to operators when the AI cannot answer; operator screen (queue, own conversations, reply, close).
 - "Cavabım faydalı oldu mu? Bəli / Xeyr" feedback on AI answers; "Bəli" leads to a 1-5 star rating with an optional
   comment, which closes the conversation.
+- A goodbye to the AI ("hələlik", "thanks, bye") closes the conversation at once (close reason `CUSTOMER_ENDED`) and
+  offers the same star rating (`ratingRequested` in the chat response; the panel can be closed with X without rating).
 - Admin screen: documents and chat history with filters (handed off, questions the AI found no answer to — most
   asked first, "No" feedback, rating ≤ 2).
 - Admin document management (upload, list, re-index, remove).
@@ -59,10 +61,12 @@ Expected load: **200–500 users** in Phase 1.
 - **Document** — title, source, externalId, department, accessLevel, language, version, effectiveDate,
   expiryDate, contentHash, status (`ACTIVE`, `EXPIRED`, `REMOVED`), uploadedBy, timestamps, soft-delete flag.
 - **Conversation** — owner (customer id, column `customer_id`), title, status (`AI_ACTIVE`,
-  `WAITING_OPERATOR`, `WITH_OPERATOR`, `CLOSED`), close reason, AI session end, operator, timestamps, soft-delete flag.
+  `WAITING_OPERATOR`, `WITH_OPERATOR`, `CLOSED`), close reason (`RATED`, `EXPIRED`, `OPERATOR_CLOSED`,
+  `CUSTOMER_INACTIVE`, `CUSTOMER_ENDED`), AI session end, operator, timestamps, soft-delete flag.
 - **ChatMessage** — conversation, role (USER / ASSISTANT / OPERATOR / SYSTEM notice), content (customer text masked),
   operator username, retrieved chunk ids, model name, token usage, latency, timestamps.
-- **ConversationRating** — 1-5 stars + optional masked comment; closes the conversation.
+- **ConversationRating** — 1-5 stars + optional masked comment; closes an open conversation (`RATED`). A conversation
+  closed by the customer's goodbye (`CUSTOMER_ENDED`) can be rated once while it is visible and keeps its reason.
 - **Feedback** — message, customer, rating (UP / DOWN), optional comment (PII-masked), timestamp. Implemented:
   `POST /api/v1/messages/{id}/feedback`, only on AI answers in the customer's own conversation while it is with the AI. One active
   row per answer (partial unique index); rating again soft-deletes the previous row, so the history is kept.
@@ -75,8 +79,10 @@ Expected load: **200–500 users** in Phase 1.
    `deleted` flag (plus `deletedAt`, `deletedBy`). Customers cannot delete conversations; conversations deleted in
    the employee phase stay in the admin history. Repositories must filter out soft-deleted rows by default.
 2. Answers are generated **only** from retrieved document content. No answer from general model knowledge.
-3. **Questions not about the bank are not answered** (fixed refusal); greetings / thanks get a fixed polite reply;
-   questions about the bank the AI cannot answer go to an operator automatically (see `rag-pipeline.md`).
+3. **Questions not about the bank are not answered** (fixed refusal naming the topic, e.g. "Məzuniyyət pulu haqqında
+   məlumatım yoxdur..."); greetings and thanks get fixed polite replies; a goodbye gets a fixed reply, closes the
+   conversation (`CUSTOMER_ENDED`) and offers the rating; messages with only swearing or anger get a fixed apology (no
+   handoff); questions about the bank the AI cannot answer go to an operator automatically (see `rag-pipeline.md`).
 4. **Every answer carries a disclaimer** (localized), e.g. "This answer is generated automatically from internal
    documents. Please verify it against the cited source."
 5. **Expired documents are excluded automatically**: once `expiryDate` has passed, the document stops being used
@@ -87,8 +93,8 @@ Expected load: **200–500 users** in Phase 1.
    creation; after the handoff it never expires; a waiting one is never closed automatically; a taken one is closed
    when the customer does not write for 24 h (configurable) after the operator's last reply. A closed conversation can
    be viewed for 24 h after closing; after that opening the chat starts a new conversation.
-9. After the handoff all customer messages go to the operator only. "Bəli / Xeyr" and the rating exist only in the
-   conversation with the AI.
+9. After the handoff all customer messages go to the operator only (a goodbye does not close the conversation then).
+   "Bəli / Xeyr" and the rating exist only in the conversation with the AI.
 
 ## Success metrics (KPIs)
 

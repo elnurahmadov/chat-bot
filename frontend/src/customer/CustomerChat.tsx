@@ -34,6 +34,8 @@ export function CustomerChat({ customerId }: { customerId: string }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [answeredFeedback, setAnsweredFeedback] = useState<Set<string>>(new Set());
   const [ratingOpen, setRatingOpen] = useState(false);
+  /** The rating panel was opened by a goodbye: the conversation is closed, the panel can be closed with X. */
+  const [goodbyeRating, setGoodbyeRating] = useState(false);
   /** Answer the customer said "Xeyr" to: the comment panel is open for it. */
   const [commentFor, setCommentFor] = useState<string | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
@@ -46,7 +48,13 @@ export function CustomerChat({ customerId }: { customerId: string }) {
   const resetSession = () => {
     setAnsweredFeedback(new Set());
     setRatingOpen(false);
+    setGoodbyeRating(false);
     setCommentFor(null);
+  };
+
+  const closeRating = () => {
+    setRatingOpen(false);
+    setGoodbyeRating(false);
   };
 
   const load = useCallback(async () => {
@@ -105,8 +113,9 @@ export function CustomerChat({ customerId }: { customerId: string }) {
     }
     setQuestion('');
     setPendingQuestion(text);
+    let ratingRequested = false;
     try {
-      await api.ask(conversation.id, text);
+      ratingRequested = (await api.ask(conversation.id, text)).ratingRequested;
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 409)) {
         toast.error(errorText(e, t.common.error));
@@ -115,6 +124,12 @@ export function CustomerChat({ customerId }: { customerId: string }) {
     } finally {
       await refresh();
       setPendingQuestion(null);
+    }
+    if (ratingRequested) {
+      // The customer said goodbye: the conversation is closed now, offer the same star panel as after "Bəli"
+      setCommentFor(null);
+      setGoodbyeRating(true);
+      setRatingOpen(true);
     }
   };
 
@@ -162,7 +177,7 @@ export function CustomerChat({ customerId }: { customerId: string }) {
     }
     try {
       await api.rate(conversation.id, stars, comment);
-      setRatingOpen(false);
+      closeRating();
       toast.success(t.customer.thanks);
     } catch (e) {
       toast.error(errorText(e, t.common.error));
@@ -223,6 +238,7 @@ export function CustomerChat({ customerId }: { customerId: string }) {
           <NegativeFeedbackPanel onSubmit={commentNegative} onSkip={() => setCommentFor(null)} />
         )}
         {ratingOpen && status === 'AI_ACTIVE' && <RatingPanel onSubmit={rate} />}
+        {ratingOpen && goodbyeRating && status === 'CLOSED' && <RatingPanel onSubmit={rate} onClose={closeRating} />}
         <div ref={bottom} />
       </main>
 

@@ -3,10 +3,16 @@ import { t } from '../i18n';
 
 const MAX_COMMENT_LENGTH = 1000;
 
+interface RatingPanelProps {
+  onSubmit: (stars: number, comment: string) => Promise<void>;
+  /** Shows an X button that closes the panel without a rating (the panel offered after a goodbye). */
+  onClose?: () => void;
+}
+
 /**
  * "Cavablarımdan razı qaldınızmı?": 1-5 stars and an optional comment.
  */
-export function RatingPanel({ onSubmit }: { onSubmit: (stars: number, comment: string) => Promise<void> }) {
+export function RatingPanel({ onSubmit, onClose }: RatingPanelProps) {
   const [stars, setStars] = useState(0);
   const [comment, setComment] = useState('');
   const [sending, setSending] = useState(false);
@@ -26,6 +32,11 @@ export function RatingPanel({ onSubmit }: { onSubmit: (stars: number, comment: s
 
   return (
     <form className="card rating" onSubmit={submit}>
+      {onClose && (
+        <button type="button" className="rating__close" aria-label={t.common.close} onClick={onClose}>
+          ✕
+        </button>
+      )}
       <p className="rating__question">{t.customer.ratingQuestion}</p>
       <div className="rating__stars" role="radiogroup">
         {[1, 2, 3, 4, 5].map((n) => (

@@ -269,7 +269,7 @@
                 }
               }
             },
-            "description": "\"Cavablarımdan razı qaldınızmı?\": 1-5 stars + optional comment; closes the conversation. 409 when it is closed or has been handed off to an operator."
+            "description": "\"Cavablarımdan razı qaldınızmı?\": 1-5 stars + optional comment. An open AI conversation is closed (RATED). A conversation the customer ended by saying goodbye (CLOSED, CUSTOMER_ENDED) can be rated once within closed-view-duration and keeps its close reason. 409 when it has been handed off to an operator, is closed for another reason, is already rated or the view period is over."
           },
           "event": [
             {
@@ -450,6 +450,63 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Say goodbye (closes the conversation, rating requested)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Customer-Id",
+                "value": "{{customerId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/chat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "chat"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"conversationId\": \"{{conversationId}}\",\n  \"question\": \"Sağ olun, hələlik\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "No document matches; the classifier says GOODBYE → fixed goodbye (chat.goodbye), the conversation is closed at once (CLOSED, closeReason CUSTOMER_ENDED) and ratingRequested is true. Rate it with \"Rate conversation\" within closed-view-duration (once). In a conversation with the operators the message is only stored for the operator."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Conversation closed, rating requested', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.conversationStatus).to.eql('CLOSED');",
+                  "    pm.expect(body.ratingRequested).to.eql(true);",
+                  "});"
                 ]
               }
             }

@@ -418,11 +418,33 @@ label {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  position: relative;
 }
 
 .rating__question {
   margin: 0;
   font-weight: 600;
+}
+
+.rating__close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  padding: 4px;
+  cursor: pointer;
+}
+
+.rating__close:hover {
+  color: var(--text);
+}
+
+.rating__close + .rating__question {
+  padding-right: 24px;
 }
 
 .rating__stars {

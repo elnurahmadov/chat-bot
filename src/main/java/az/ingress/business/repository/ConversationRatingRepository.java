@@ -10,4 +10,9 @@ import java.util.UUID;
 public interface ConversationRatingRepository extends JpaRepository<ConversationRating, UUID> {
 
     List<ConversationRating> findAllByConversationIdIn(Collection<UUID> conversationIds);
+
+    /**
+     * The conversation already has an active (not soft-deleted) rating.
+     */
+    boolean existsByConversationId(UUID conversationId);
 }

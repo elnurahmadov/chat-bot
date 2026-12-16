@@ -51,15 +51,16 @@ public class PromptTemplates {
     }
 
     /**
-     * Classification of a question no document matched: BANK_RELATED, NOT_BANK_RELATED, SMALL_TALK or ABOUT_ASSISTANT.
-     * No parameters.
+     * Classification of a question no document matched: BANK_RELATED, NOT_BANK_RELATED (followed by " | " and a short
+     * topic), ABUSIVE, SMALL_TALK or ABOUT_ASSISTANT. No parameters.
      */
     public Resource classifySystemPrompt() {
         return classifySystemPrompt;
     }
 
     /**
-     * Parameters: {@code history}, {@code question}.
+     * Parameters: {@code history}, {@code question}, {@code language} (English name of the language the topic of a
+     * NOT_BANK_RELATED message must be written in: the language of the reply template, {@code chat.reply-language}).
      */
     public Resource classifyUserPrompt() {
         return classifyUserPrompt;

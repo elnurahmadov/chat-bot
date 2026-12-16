@@ -18,5 +18,8 @@ public record ChatAnswerResponse(
     @Schema(description = "Reply text. Untrusted model output: the UI must escape it")
     String answer,
     @Schema(description = "Disclaimer to show under an AI answer; null for other replies")
-    String disclaimer) {
+    String disclaimer,
+    @Schema(description = "true when the customer said goodbye: the conversation is now CLOSED (CUSTOMER_ENDED) and the UI "
+        + "offers the star rating (POST /conversations/{id}/rating); false otherwise")
+    boolean ratingRequested) {
 }

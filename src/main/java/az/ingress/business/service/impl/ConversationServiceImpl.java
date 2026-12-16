@@ -40,6 +40,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+import static az.ingress.core.enums.CloseReason.CUSTOMER_ENDED;
 import static az.ingress.core.enums.CloseReason.RATED;
 import static az.ingress.core.enums.ConversationStatus.AI_ACTIVE;
 import static az.ingress.core.enums.ConversationStatus.WAITING_OPERATOR;
@@ -134,9 +135,17 @@ public class ConversationServiceImpl implements ConversationService {
     @Override
     public ConversationRatingResponse rate(CustomerContext customer, UUID id, RateConversationRequest request) {
         Conversation conversation = findOwnLocked(customer, id);
-        ensureOpen(conversation);
-        if (conversation.getStatus() != AI_ACTIVE) {
-            throw new NotAiConversationException();
+        boolean endedByCustomer = conversation.getCloseReason() == CUSTOMER_ENDED;
+        if (endedByCustomer) {
+            // Said goodbye: rated once, while the customer can still view the conversation
+            if (!lifecycle.isVisibleToCustomer(conversation) || ratingRepository.existsByConversationId(conversation.getId())) {
+                throw new ConversationClosedException(conversation.getId());
+            }
+        } else {
+            ensureOpen(conversation);
+            if (conversation.getStatus() != AI_ACTIVE) {
+                throw new NotAiConversationException();
+            }
         }
 
         ConversationRating rating = new ConversationRating();
@@ -146,8 +155,10 @@ public class ConversationServiceImpl implements ConversationService {
         rating.setComment(StringUtils.hasText(request.comment()) ? piiMasker.mask(request.comment().strip()) : null);
         rating = ratingRepository.saveAndFlush(rating);
 
-        conversation.close(RATED, lifecycle.now(), customer.customerId());
-        log.debug("Conversation {} rated with {} stars and closed", id, request.stars());
+        if (!endedByCustomer) {
+            conversation.close(RATED, lifecycle.now(), customer.customerId());
+        }
+        log.debug("Conversation {} rated with {} stars", id, request.stars());
         return conversationMapper.toRatingResponse(rating);
     }
 
@@ -182,6 +193,19 @@ public class ConversationServiceImpl implements ConversationService {
     @Override
     public ChatMessage saveAnswer(UUID conversationId, AnswerRecord answer) {
         Conversation conversation = lockedById(conversationId);
+        conversation.setUpdatedAt(Instant.now());
+        return chatMessageRepository.saveAndFlush(message(conversation, ASSISTANT, answer));
+    }
+
+    @Transactional
+    @Override
+    public ChatMessage saveAnswerAndEnd(UUID conversationId, String customerId, AnswerRecord answer) {
+        Conversation conversation = lockedById(conversationId);
+        lifecycle.closeIfTimedOut(conversation);
+        if (conversation.getStatus() == AI_ACTIVE) {
+            conversation.close(CUSTOMER_ENDED, lifecycle.now(), customerId);
+            log.info("Conversation {} ended by the customer", conversationId);
+        }
         conversation.setUpdatedAt(Instant.now());
         return chatMessageRepository.saveAndFlush(message(conversation, ASSISTANT, answer));
     }

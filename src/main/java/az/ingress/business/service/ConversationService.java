@@ -42,8 +42,11 @@ public interface ConversationService {
     List<ChatMessageResponse> getMessages(CustomerContext customer, UUID id);
 
     /**
-     * 1-5 star rating of a conversation with the AI; closes the conversation (reason RATED). Not allowed after the
-     * conversation was handed off to an operator. The comment is PII-masked before it is stored.
+     * 1-5 star rating of a conversation with the AI. An open AI conversation is closed (reason RATED). A conversation
+     * the customer ended by saying goodbye (CLOSED, CUSTOMER_ENDED) can be rated once while it is visible to the
+     * customer ({@code closed-view-duration}); it stays closed with its reason. Not allowed after the conversation was
+     * handed off to an operator (409), for other closed conversations, a second time or after the view period (409
+     * "closed"). The comment is PII-masked before it is stored.
      */
     ConversationRatingResponse rate(CustomerContext customer, UUID id, RateConversationRequest request);
 
@@ -58,6 +61,13 @@ public interface ConversationService {
      * was being generated.
      */
     ChatMessage saveAnswer(UUID conversationId, AnswerRecord answer);
+
+    /**
+     * Used by the chat flow when the customer says goodbye: stores the reply and closes the conversation at once
+     * (reason CUSTOMER_ENDED, closed by the customer) if it is still with the AI. A conversation that has meanwhile
+     * expired, been handed off or closed keeps its status; the reply is stored anyway.
+     */
+    ChatMessage saveAnswerAndEnd(UUID conversationId, String customerId, AnswerRecord answer);
 
     /**
      * Used by the chat flow: hands the conversation off to the operators (once — later handoffs keep the queue position)

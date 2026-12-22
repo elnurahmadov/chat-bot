@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { DeleteOutlined, DownloadOutlined, InboxOutlined, SyncOutlined, UploadOutlined } from '@ant-design/icons';
+import { Button, Card, Col, Form, Input, Modal, Popconfirm, Row, Select, Space, Table, Tooltip, Typography, Upload } from 'antd';
+import type { TableColumnsType, UploadFile } from 'antd';
+import { useCallback, useEffect, useState } from 'react';
 import type { adminApi, DocumentFields } from '../api/admin';
 import { errorText } from '../api/http';
 import type { DocumentInfo } from '../api/types';
@@ -31,6 +34,7 @@ function saveFile(content: Blob, fileName: string) {
  */
 export function DocumentsTab({ api }: { api: AdminApi }) {
   const [documents, setDocuments] = useState<DocumentInfo[]>([]);
+  const [loading, setLoading] = useState(true);
   const [versionFor, setVersionFor] = useState<DocumentInfo | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
   const toast = useToast();
@@ -40,6 +44,8 @@ export function DocumentsTab({ api }: { api: AdminApi }) {
       setDocuments(await api.documents());
     } catch (e) {
       toast.error(errorText(e, t.common.error));
+    } finally {
+      setLoading(false);
     }
   }, [api, toast]);
 
@@ -87,9 +93,6 @@ export function DocumentsTab({ api }: { api: AdminApi }) {
   };
 
   const remove = async (document: DocumentInfo) => {
-    if (!window.confirm(t.admin.confirmRemove(document.title))) {
-      return;
-    }
     try {
       await api.remove(document.id);
       toast.success(t.admin.removed);
@@ -99,158 +102,175 @@ export function DocumentsTab({ api }: { api: AdminApi }) {
     }
   };
 
+  const columns: TableColumnsType<DocumentInfo> = [
+    {
+      title: t.admin.docTitle,
+      key: 'title',
+      render: (_, d) => (
+        <>
+          <div className="break-anywhere">{d.title}</div>
+          <Typography.Text type="secondary" className="break-anywhere">
+            {d.fileName}
+          </Typography.Text>
+        </>
+      ),
+    },
+    { title: t.admin.language, dataIndex: 'language', width: 70 },
+    { title: t.admin.department, dataIndex: 'department', width: 140 },
+    { title: t.admin.uploadedBy, dataIndex: 'uploadedBy', width: 140 },
+    { title: t.admin.lastUpdated, dataIndex: 'createdAt', width: 150, render: (value: string) => formatTime(value) },
+    {
+      title: t.admin.actions,
+      key: 'actions',
+      width: 380,
+      render: (_, d) => (
+        <Space wrap size={6}>
+          <Tooltip title={d.fileAvailable ? undefined : t.admin.fileNotStored}>
+            <Button
+              size="small"
+              icon={<DownloadOutlined />}
+              onClick={() => download(d)}
+              disabled={!d.fileAvailable}
+              loading={downloading === d.id}
+            >
+              {t.admin.download}
+            </Button>
+          </Tooltip>
+          <Button size="small" icon={<SyncOutlined />} onClick={() => setVersionFor(d)}>
+            {t.admin.newVersion}
+          </Button>
+          <Popconfirm
+            title={t.admin.confirmRemove(d.title)}
+            okText={t.admin.remove}
+            okButtonProps={{ danger: true }}
+            cancelText={t.common.cancel}
+            onConfirm={() => remove(d)}
+          >
+            <Button size="small" danger icon={<DeleteOutlined />}>
+              {t.admin.remove}
+            </Button>
+          </Popconfirm>
+        </Space>
+      ),
+    },
+  ];
+
   return (
-    <div className="stack">
-      <DocumentForm title={t.admin.upload} submitText={t.admin.upload} isNew onSubmit={upload} />
+    <Space orientation="vertical" size={16} className="full-width">
+      <Card title={t.admin.upload}>
+        <DocumentForm submitText={t.admin.upload} isNew onSubmit={upload} />
+      </Card>
 
-      {versionFor && (
-        <DocumentForm
-          title={`${t.admin.newVersion}: ${versionFor.title}`}
-          submitText={t.admin.uploadNewVersion}
-          note={t.admin.keepEmptyNote}
-          onSubmit={uploadVersion}
-          onCancel={() => setVersionFor(null)}
+      <Modal
+        open={versionFor !== null}
+        title={versionFor ? `${t.admin.newVersion}: ${versionFor.title}` : undefined}
+        onCancel={() => setVersionFor(null)}
+        footer={null}
+        destroyOnHidden
+        width={640}
+      >
+        <Typography.Paragraph type="secondary">{t.admin.keepEmptyNote}</Typography.Paragraph>
+        <DocumentForm submitText={t.admin.uploadNewVersion} onSubmit={uploadVersion} onCancel={() => setVersionFor(null)} />
+      </Modal>
+
+      <Card styles={{ body: { padding: 0 } }}>
+        <Table<DocumentInfo>
+          rowKey="id"
+          columns={columns}
+          dataSource={documents}
+          loading={loading}
+          pagination={false}
+          scroll={{ x: 1000 }}
+          locale={{ emptyText: t.admin.noDocuments }}
         />
-      )}
-
-      <div className="card table-wrap">
-        {documents.length === 0 ? (
-          <p className="muted">{t.admin.noDocuments}</p>
-        ) : (
-          <table className="table documents-table">
-            <colgroup>
-              <col />
-              <col className="documents-table__language" />
-              <col className="documents-table__department" />
-              <col className="documents-table__uploaded-by" />
-              <col className="documents-table__updated" />
-              <col className="documents-table__actions" />
-            </colgroup>
-            <thead>
-              <tr>
-                <th>{t.admin.docTitle}</th>
-                <th>{t.admin.language}</th>
-                <th>{t.admin.department}</th>
-                <th>{t.admin.uploadedBy}</th>
-                <th>{t.admin.lastUpdated}</th>
-                <th className="documents-table__actions-cell">{t.admin.actions}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {documents.map((d) => (
-                <tr key={d.id}>
-                  <td>
-                    {d.title}
-                    <div className="muted">{d.fileName}</div>
-                  </td>
-                  <td>{d.language}</td>
-                  <td>{d.department}</td>
-                  <td>{d.uploadedBy}</td>
-                  <td>{formatTime(d.createdAt)}</td>
-                  <td className="documents-table__actions-cell">
-                    <div className="table__actions">
-                      <button
-                        className="button button--small button--secondary"
-                        onClick={() => download(d)}
-                        disabled={!d.fileAvailable || downloading === d.id}
-                        title={d.fileAvailable ? undefined : t.admin.fileNotStored}
-                      >
-                        <span aria-hidden="true">⬇</span> {downloading === d.id ? t.common.loading : t.admin.download}
-                      </button>
-                      <button className="button button--small button--secondary" onClick={() => setVersionFor(d)}>
-                        <span aria-hidden="true">⟳</span> {t.admin.newVersion}
-                      </button>
-                      <button className="button button--small button--danger" onClick={() => remove(d)}>
-                        <span aria-hidden="true">🗑</span> {t.admin.remove}
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-    </div>
+      </Card>
+    </Space>
   );
 }
 
 interface FormProps {
-  title: string;
   submitText: string;
-  note?: string;
   /** A new document (not a new version): the language is preselected. */
   isNew?: boolean;
   onSubmit: (file: File, fields: DocumentFields) => Promise<boolean>;
   onCancel?: () => void;
 }
 
+interface FormValues {
+  title?: string;
+  department?: string;
+  language?: string;
+}
+
 /**
  * Upload form. For a new version empty fields are taken over from the old version by the backend.
  */
-function DocumentForm({ title, submitText, note, isNew, onSubmit, onCancel }: FormProps) {
-  const [file, setFile] = useState<File | null>(null);
-  const [docTitle, setDocTitle] = useState('');
-  const [department, setDepartment] = useState('');
-  const [language, setLanguage] = useState(isNew ? 'az' : '');
+function DocumentForm({ submitText, isNew, onSubmit, onCancel }: FormProps) {
+  const [form] = Form.useForm<FormValues>();
+  const [files, setFiles] = useState<UploadFile[]>([]);
   const [sending, setSending] = useState(false);
-  const [formKey, setFormKey] = useState(0);
+  const file = files[0]?.originFileObj;
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  const submit = async (values: FormValues) => {
     if (!file) {
       return;
     }
     setSending(true);
-    const ok = await onSubmit(file, { title: docTitle.trim(), department: department.trim(), language });
+    const ok = await onSubmit(file, {
+      title: values.title?.trim() ?? '',
+      department: values.department?.trim() ?? '',
+      language: values.language ?? '',
+    });
     setSending(false);
     if (ok) {
-      setFile(null);
-      setDocTitle('');
-      setDepartment('');
-      setFormKey((k) => k + 1);
+      setFiles([]);
+      form.resetFields();
     }
   };
 
   return (
-    <form className="card form" onSubmit={submit} key={formKey}>
-      <h2>{title}</h2>
-      {note && <p className="muted">{note}</p>}
-      <div className="form__grid">
-        <label>
-          {t.admin.file}
-          <input type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />
-        </label>
-        <label>
-          {t.admin.docTitle}
-          <input value={docTitle} onChange={(e) => setDocTitle(e.target.value)} maxLength={255} />
-        </label>
-        <label>
-          {t.admin.department}
-          <input value={department} onChange={(e) => setDepartment(e.target.value)} maxLength={100} />
-        </label>
-        <label>
-          {t.admin.language}
-          <select value={language} onChange={(e) => setLanguage(e.target.value)}>
-            {!isNew && <option value="">—</option>}
-            {LANGUAGES.map((l) => (
-              <option key={l} value={l}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <div className="form__actions">
-        <button type="submit" className="button button--primary" disabled={!file || sending}>
-          {sending ? t.common.loading : submitText}
-        </button>
-        {onCancel && (
-          <button type="button" className="button button--secondary" onClick={onCancel}>
-            {t.common.cancel}
-          </button>
-        )}
-      </div>
-    </form>
+    <Form form={form} layout="vertical" onFinish={submit} initialValues={{ language: isNew ? 'az' : undefined }}>
+      <Form.Item label={t.admin.file} required>
+        {/* beforeUpload returns false: the file is kept in the form and sent by onSubmit with the admin header */}
+        <Upload.Dragger
+          fileList={files}
+          beforeUpload={() => false}
+          onChange={({ fileList }) => setFiles(fileList.slice(-1))}
+          maxCount={1}
+        >
+          <p className="ant-upload-drag-icon">
+            <InboxOutlined />
+          </p>
+          <p className="ant-upload-text">{t.admin.chooseFile}</p>
+        </Upload.Dragger>
+      </Form.Item>
+      <Row gutter={12}>
+        <Col xs={24} md={10}>
+          <Form.Item label={t.admin.docTitle} name="title">
+            <Input maxLength={255} />
+          </Form.Item>
+        </Col>
+        <Col xs={24} md={8}>
+          <Form.Item label={t.admin.department} name="department">
+            <Input maxLength={100} />
+          </Form.Item>
+        </Col>
+        <Col xs={24} md={6}>
+          <Form.Item label={t.admin.language} name="language">
+            <Select
+              allowClear={!isNew}
+              placeholder="—"
+              options={LANGUAGES.map((l) => ({ value: l, label: l }))}
+            />
+          </Form.Item>
+        </Col>
+      </Row>
+      <Space>
+        <Button type="primary" htmlType="submit" icon={<UploadOutlined />} disabled={!file} loading={sending}>
+          {submitText}
+        </Button>
+        {onCancel && <Button onClick={onCancel}>{t.common.cancel}</Button>}
+      </Space>
+    </Form>
   );
 }

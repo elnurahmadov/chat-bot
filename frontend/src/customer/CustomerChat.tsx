@@ -1,3 +1,5 @@
+import { CheckOutlined, CloseOutlined, CustomerServiceOutlined, PlusOutlined, RobotOutlined, SendOutlined } from '@ant-design/icons';
+import { Alert, Button, Flex, Input, Spin, Typography } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { customerApi } from '../api/customer';
 import { ApiError, errorText } from '../api/http';
@@ -202,8 +204,15 @@ export function CustomerChat({ customerId }: { customerId: string }) {
     return (
       <div className="chat">
         <header className="chat__header">{t.customer.title}</header>
-        <div className="chat__messages">
-          <p className="muted center">{loadError ?? t.common.loading}</p>
+        <div className="chat__messages chat__messages--center">
+          {loadError ? (
+            <Alert type="error" showIcon title={loadError} />
+          ) : (
+            <Flex vertical align="center" gap={8}>
+              <Spin />
+              <Typography.Text type="secondary">{t.common.loading}</Typography.Text>
+            </Flex>
+          )}
         </div>
       </div>
     );
@@ -213,10 +222,16 @@ export function CustomerChat({ customerId }: { customerId: string }) {
 
   return (
     <div className="chat">
-      <header className="chat__header">{t.customer.title}</header>
+      <header className="chat__header">
+        <RobotOutlined /> {t.customer.title}
+      </header>
 
       <main className="chat__messages">
-        {data.messages.length === 0 && status === 'AI_ACTIVE' && <p className="muted center">{t.customer.empty}</p>}
+        {data.messages.length === 0 && status === 'AI_ACTIVE' && (
+          <Typography.Paragraph type="secondary" className="center">
+            {t.customer.empty}
+          </Typography.Paragraph>
+        )}
 
         {data.messages.map((message) => (
           <MessageView
@@ -230,7 +245,11 @@ export function CustomerChat({ customerId }: { customerId: string }) {
         {pendingQuestion !== null && (
           <>
             <div className="bubble bubble--user">{pendingQuestion}</div>
-            {status === 'AI_ACTIVE' && <div className="bubble bubble--bot bubble--typing">{t.customer.thinking}</div>}
+            {status === 'AI_ACTIVE' && (
+              <div className="bubble bubble--bot bubble--typing">
+                <Spin size="small" /> {t.customer.thinking}
+              </div>
+            )}
           </>
         )}
 
@@ -244,24 +263,29 @@ export function CustomerChat({ customerId }: { customerId: string }) {
 
       {status === 'CLOSED' ? (
         <footer className="chat__closed">
-          <p>{closedText(conversation)}</p>
-          <button className="button button--primary button--block" onClick={startNew}>
-            <span aria-hidden="true">＋</span> {t.customer.newConversation}
-          </button>
+          <Typography.Paragraph>{closedText(conversation)}</Typography.Paragraph>
+          <Button type="primary" size="large" block icon={<PlusOutlined />} onClick={startNew}>
+            {t.customer.newConversation}
+          </Button>
         </footer>
       ) : (
         <form className="chat__composer" onSubmit={send}>
-          <textarea
+          <Input.TextArea
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             onKeyDown={onKeyDown}
             placeholder={t.customer.placeholder}
             maxLength={MAX_QUESTION_LENGTH}
-            rows={1}
+            autoSize={{ minRows: 1, maxRows: 5 }}
           />
-          <button type="submit" className="button button--primary" disabled={!question.trim() || pendingQuestion !== null}>
-            {t.common.send}
-          </button>
+          <Button
+            type="primary"
+            htmlType="submit"
+            size="large"
+            icon={<SendOutlined />}
+            disabled={!question.trim() || pendingQuestion !== null}
+            aria-label={t.common.send}
+          />
         </form>
       )}
     </div>
@@ -282,11 +306,13 @@ function MessageView({ message, feedback, onFeedback }: MessageViewProps) {
     case 'USER':
       return <div className="bubble bubble--user">{message.content}</div>;
     case 'SYSTEM':
-      return <div className="notice">{message.content}</div>;
+      return <Alert className="notice" type="info" title={message.content} />;
     case 'OPERATOR':
       return (
         <div className="bubble bubble--operator">
-          <span className="bubble__author">{t.customer.operator}</span>
+          <span className="bubble__author">
+            <CustomerServiceOutlined /> {t.customer.operator}
+          </span>
           {message.content}
         </div>
       );
@@ -296,15 +322,15 @@ function MessageView({ message, feedback, onFeedback }: MessageViewProps) {
           {message.content}
           <span className="bubble__disclaimer">{t.customer.disclaimer}</span>
           {feedback && (
-            <span className="feedback">
+            <Flex wrap align="center" gap={6} className="feedback">
               <span>{t.customer.helpful}</span>
-              <button type="button" className="button button--small button--positive" onClick={() => onFeedback(true)}>
-                <span aria-hidden="true">✓</span> {t.customer.yes}
-              </button>
-              <button type="button" className="button button--small button--negative" onClick={() => onFeedback(false)}>
-                <span aria-hidden="true">✕</span> {t.customer.no}
-              </button>
-            </span>
+              <Button size="small" color="green" variant="outlined" icon={<CheckOutlined />} onClick={() => onFeedback(true)}>
+                {t.customer.yes}
+              </Button>
+              <Button size="small" color="danger" variant="outlined" icon={<CloseOutlined />} onClick={() => onFeedback(false)}>
+                {t.customer.no}
+              </Button>
+            </Flex>
           )}
         </div>
       );

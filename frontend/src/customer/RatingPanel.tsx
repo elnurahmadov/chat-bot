@@ -1,4 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { CloseOutlined } from '@ant-design/icons';
+import { Button, Card, Flex, Input, Rate, Typography } from 'antd';
+import { useState } from 'react';
 import { t } from '../i18n';
 
 const MAX_COMMENT_LENGTH = 1000;
@@ -17,8 +19,7 @@ export function RatingPanel({ onSubmit, onClose }: RatingPanelProps) {
   const [comment, setComment] = useState('');
   const [sending, setSending] = useState(false);
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  const submit = async () => {
     if (stars === 0) {
       return;
     }
@@ -31,38 +32,25 @@ export function RatingPanel({ onSubmit, onClose }: RatingPanelProps) {
   };
 
   return (
-    <form className="card rating" onSubmit={submit}>
-      {onClose && (
-        <button type="button" className="rating__close" aria-label={t.common.close} onClick={onClose}>
-          ✕
-        </button>
-      )}
-      <p className="rating__question">{t.customer.ratingQuestion}</p>
-      <div className="rating__stars" role="radiogroup">
-        {[1, 2, 3, 4, 5].map((n) => (
-          <button
-            key={n}
-            type="button"
-            role="radio"
-            aria-checked={stars === n}
-            aria-label={t.customer.starLabel(n)}
-            className={n <= stars ? 'star star--on' : 'star'}
-            onClick={() => setStars(n)}
-          >
-            ★
-          </button>
-        ))}
-      </div>
-      <textarea
-        value={comment}
-        onChange={(e) => setComment(e.target.value)}
-        placeholder={t.customer.ratingComment}
-        maxLength={MAX_COMMENT_LENGTH}
-        rows={2}
-      />
-      <button type="submit" className="button button--primary" disabled={stars === 0 || sending}>
-        {t.common.send}
-      </button>
-    </form>
+    <Card
+      size="small"
+      className="panel-card"
+      title={<Typography.Text strong>{t.customer.ratingQuestion}</Typography.Text>}
+      extra={onClose && <Button type="text" size="small" icon={<CloseOutlined />} aria-label={t.common.close} onClick={onClose} />}
+    >
+      <Flex vertical gap={12}>
+        <Rate value={stars} onChange={setStars} tooltips={[1, 2, 3, 4, 5].map(t.customer.starLabel)} className="rating-stars" />
+        <Input.TextArea
+          value={comment}
+          onChange={(e) => setComment(e.target.value)}
+          placeholder={t.customer.ratingComment}
+          maxLength={MAX_COMMENT_LENGTH}
+          autoSize={{ minRows: 2, maxRows: 5 }}
+        />
+        <Button type="primary" block onClick={submit} disabled={stars === 0} loading={sending}>
+          {t.common.send}
+        </Button>
+      </Flex>
+    </Card>
   );
 }

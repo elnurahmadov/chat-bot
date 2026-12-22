@@ -11,8 +11,8 @@ the model's general knowledge. Exposes REST + SSE endpoints under the `/chatbot`
 
 **Scope:** bank customers ask, the AI answers from the bank's knowledge base (every active document). Questions the AI cannot answer are
 handed off to bank **operators** (operator screen); **admins** manage documents and review the chat history (admin
-screen). Screens: `frontend/` (React + Vite). The bot does **not** access customer data, core banking systems, or
-perform any actions (no tool calls that change state).
+screen). Screens: `frontend/` (React + Vite + Ant Design 6, theme in `frontend/src/theme.ts`). The bot does **not**
+access customer data, core banking systems, or perform any actions (no tool calls that change state).
 
 ### Tech Stack
 

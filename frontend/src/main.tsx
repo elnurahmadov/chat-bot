@@ -1,13 +1,17 @@
-import { useState } from 'react';
+import { App as AntApp, ConfigProvider } from 'antd';
+import azAZ from 'antd/locale/az_AZ';
+import { lazy, Suspense, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AdminScreen } from './admin/AdminScreen';
 import { adminIdentity, customerId, operatorIdentity, setCustomerId } from './api/identity';
 import { IdentityGate } from './components/IdentityGate';
-import { ToastProvider } from './components/Toast';
 import { CustomerChat } from './customer/CustomerChat';
 import { t } from './i18n';
-import { OperatorScreen } from './operator/OperatorScreen';
+import { theme } from './theme';
 import './styles.css';
+
+// Loaded only on /operator and /admin: the customer chat (mobile WebView) does not download the staff screens.
+const AdminScreen = lazy(() => import('./admin/AdminScreen').then((m) => ({ default: m.AdminScreen })));
+const OperatorScreen = lazy(() => import('./operator/OperatorScreen').then((m) => ({ default: m.OperatorScreen })));
 
 /**
  * Three screens of one application: / — customer chat (mobile WebView and site), /operator, /admin.
@@ -60,16 +64,25 @@ function StaffGate({ label, identity, screen }: StaffGateProps) {
         setUsername(value);
       }}
     >
-      {(value) =>
-        screen === 'operator' ? <OperatorScreen username={value} onLogout={logout} /> : <AdminScreen username={value} onLogout={logout} />
-      }
+      {(value) => (
+        <Suspense fallback={null}>
+          {screen === 'operator' ? (
+            <OperatorScreen username={value} onLogout={logout} />
+          ) : (
+            <AdminScreen username={value} onLogout={logout} />
+          )}
+        </Suspense>
+      )}
     </IdentityGate>
   );
 }
 
 // No <StrictMode>: in development it mounts every screen twice, so each initial API request was sent twice.
+// <AntApp> gives the screens the context-aware notification API (components/Toast.tsx).
 createRoot(document.getElementById('root')!).render(
-  <ToastProvider>
-    <App />
-  </ToastProvider>,
+  <ConfigProvider locale={azAZ} theme={theme}>
+    <AntApp className="app-root">
+      <App />
+    </AntApp>
+  </ConfigProvider>,
 );

@@ -1,3 +1,5 @@
+import { CloseCircleOutlined, RollbackOutlined, SendOutlined, UserAddOutlined } from '@ant-design/icons';
+import { Badge, Button, Card, Empty, Flex, Input, Layout, Popconfirm, Space, Typography } from 'antd';
 import { useCallback, useMemo, useState, type FormEvent } from 'react';
 import { ApiError, errorText } from '../api/http';
 import { operatorApi } from '../api/operator';
@@ -5,6 +7,7 @@ import type { MessageDetail, OperatorConversation } from '../api/types';
 import { formatTime } from '../components/format';
 import { MessageDetailList } from '../components/MessageDetailList';
 import { useToast } from '../components/Toast';
+import { WorkspaceHeader } from '../components/WorkspaceHeader';
 import { usePolling } from '../hooks/usePolling';
 import { t } from '../i18n';
 
@@ -121,7 +124,7 @@ export function OperatorScreen({ username, onLogout }: { username: string; onLog
 
   const close = () =>
     run(async () => {
-      if (!selected || !window.confirm(t.operator.confirmClose)) {
+      if (!selected) {
         return;
       }
       try {
@@ -161,17 +164,11 @@ export function OperatorScreen({ username, onLogout }: { username: string; onLog
   const current = selected && (selected.own ? mine : waiting).find((c) => c.id === selected.id);
 
   return (
-    <div className="workspace">
-      <header className="workspace__header">
-        <h1>{t.operator.title}</h1>
-        <span className="muted">{username}</span>
-        <button className="button button--small button--secondary" onClick={onLogout}>
-          {t.identity.logout}
-        </button>
-      </header>
+    <Layout className="workspace">
+      <WorkspaceHeader title={t.operator.title} username={username} onLogout={onLogout} />
 
-      <div className="workspace__body">
-        <aside className="sidebar">
+      <Layout className="workspace__body">
+        <Layout.Sider width={320} className="sidebar" theme="light">
           <ConversationList
             title={t.operator.waiting}
             conversations={waiting}
@@ -179,61 +176,71 @@ export function OperatorScreen({ username, onLogout }: { username: string; onLog
             onSelect={(c) => select(c, false)}
           />
           <ConversationList title={t.operator.mine} conversations={mine} selectedId={selected?.id} onSelect={(c) => select(c, true)} />
-        </aside>
+        </Layout.Sider>
 
-        <section className="panel">
+        <Layout.Content className="panel">
           {!selected ? (
-            <p className="muted center">{t.operator.selectConversation}</p>
+            <Empty className="panel__empty" description={t.operator.selectConversation} />
           ) : (
             <>
-              <div className="panel__toolbar">
-                <div>
-                  <strong>{current?.title ?? '—'}</strong>
-                  <div className="muted">
-                    {t.operator.customer}: {current?.customerId} · {t.operator.handedOffAt}: {formatTime(current?.handedOffAt)}
+              <Card size="small">
+                <Flex justify="space-between" align="flex-start" gap={12} wrap>
+                  <div>
+                    <Typography.Text strong>{current?.title ?? '—'}</Typography.Text>
+                    <div className="secondary-line">
+                      {t.operator.customer}: {current?.customerId} · {t.operator.handedOffAt}: {formatTime(current?.handedOffAt)}
+                    </div>
                   </div>
-                </div>
-                <div className="panel__actions">
-                  {selected.own ? (
-                    <>
-                      <button className="button button--secondary" disabled={busy} onClick={release}>
-                        <span aria-hidden="true">↩</span> {t.operator.release}
-                      </button>
-                      <button className="button button--danger" disabled={busy} onClick={close}>
-                        <span aria-hidden="true">✕</span> {t.operator.closeConversation}
-                      </button>
-                    </>
-                  ) : (
-                    <button className="button button--primary" disabled={busy} onClick={take}>
-                      <span aria-hidden="true">✋</span> {t.operator.take}
-                    </button>
-                  )}
-                </div>
-              </div>
+                  <Space wrap>
+                    {selected.own ? (
+                      <>
+                        <Button icon={<RollbackOutlined />} disabled={busy} onClick={release}>
+                          {t.operator.release}
+                        </Button>
+                        <Popconfirm
+                          title={t.operator.confirmClose}
+                          okText={t.operator.closeConversation}
+                          okButtonProps={{ danger: true }}
+                          cancelText={t.common.cancel}
+                          onConfirm={close}
+                        >
+                          <Button danger type="primary" icon={<CloseCircleOutlined />} disabled={busy}>
+                            {t.operator.closeConversation}
+                          </Button>
+                        </Popconfirm>
+                      </>
+                    ) : (
+                      <Button type="primary" icon={<UserAddOutlined />} loading={busy} onClick={take}>
+                        {t.operator.take}
+                      </Button>
+                    )}
+                  </Space>
+                </Flex>
+              </Card>
 
               <div className="panel__messages">
                 <MessageDetailList messages={messages} />
               </div>
 
               {selected.own && (
-                <form className="chat__composer" onSubmit={sendReply}>
-                  <textarea
+                <form className="panel__composer" onSubmit={sendReply}>
+                  <Input.TextArea
                     value={reply}
                     onChange={(e) => setReply(e.target.value)}
                     placeholder={t.operator.replyPlaceholder}
                     maxLength={MAX_REPLY_LENGTH}
-                    rows={2}
+                    autoSize={{ minRows: 2, maxRows: 6 }}
                   />
-                  <button type="submit" className="button button--primary" disabled={busy || !reply.trim()}>
+                  <Button type="primary" htmlType="submit" icon={<SendOutlined />} loading={busy} disabled={!reply.trim()}>
                     {t.common.send}
-                  </button>
+                  </Button>
                 </form>
               )}
             </>
           )}
-        </section>
-      </div>
-    </div>
+        </Layout.Content>
+      </Layout>
+    </Layout>
   );
 }
 
@@ -247,24 +254,33 @@ interface ListProps {
 function ConversationList({ title, conversations, selectedId, onSelect }: ListProps) {
   return (
     <div className="sidebar__section">
-      <h2>
-        {title} <span className="badge">{conversations.length}</span>
-      </h2>
+      <Typography.Title level={5}>
+        <Space>
+          {title}
+          <Badge count={conversations.length} showZero color={conversations.length > 0 ? '#0b5cad' : '#bfbfbf'} />
+        </Space>
+      </Typography.Title>
       {conversations.length === 0 ? (
-        <p className="muted">{t.operator.noConversations}</p>
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t.operator.noConversations} />
       ) : (
-        <ul className="list">
+        <Flex vertical gap={6}>
           {conversations.map((c) => (
-            <li key={c.id}>
-              <button className={c.id === selectedId ? 'list__item list__item--active' : 'list__item'} onClick={() => onSelect(c)}>
-                <span className="list__title">{c.title ?? '—'}</span>
-                <span className="muted">
-                  {c.customerId} · {formatTime(c.handedOffAt)}
-                </span>
-              </button>
-            </li>
+            <Card
+              key={c.id}
+              size="small"
+              hoverable
+              className={c.id === selectedId ? 'conversation-card conversation-card--active' : 'conversation-card'}
+              onClick={() => onSelect(c)}
+            >
+              <Typography.Text ellipsis className="conversation-card__title">
+                {c.title ?? '—'}
+              </Typography.Text>
+              <div className="secondary-line">
+                {c.customerId} · {formatTime(c.handedOffAt)}
+              </div>
+            </Card>
           ))}
-        </ul>
+        </Flex>
       )}
     </div>
   );

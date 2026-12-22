@@ -1,5 +1,8 @@
+import { FileTextOutlined, HistoryOutlined } from '@ant-design/icons';
+import { Layout, Tabs } from 'antd';
 import { useMemo, useState } from 'react';
 import { adminApi } from '../api/admin';
+import { WorkspaceHeader } from '../components/WorkspaceHeader';
 import { t } from '../i18n';
 import { DocumentsTab } from './DocumentsTab';
 import { HistoryTab } from './HistoryTab';
@@ -11,25 +14,29 @@ export function AdminScreen({ username, onLogout }: { username: string; onLogout
   const [tab, setTab] = useState<Tab>('documents');
 
   return (
-    <div className="workspace">
-      <header className="workspace__header">
-        <h1>{t.admin.title}</h1>
-        <nav className="tabs">
-          <button className={tab === 'documents' ? 'tab tab--active' : 'tab'} onClick={() => setTab('documents')}>
-            {t.admin.documentsTab}
-          </button>
-          <button className={tab === 'history' ? 'tab tab--active' : 'tab'} onClick={() => setTab('history')}>
-            {t.admin.historyTab}
-          </button>
-        </nav>
-        <span className="muted">{username}</span>
-        <button className="button button--small button--secondary" onClick={onLogout}>
-          {t.identity.logout}
-        </button>
-      </header>
-      <div className="workspace__content">
-        {tab === 'documents' ? <DocumentsTab api={api} /> : <HistoryTab api={api} onAddDocument={() => setTab('documents')} />}
-      </div>
-    </div>
+    <Layout className="workspace">
+      <WorkspaceHeader title={t.admin.title} username={username} onLogout={onLogout} />
+      <Layout.Content className="workspace__content">
+        <Tabs
+          activeKey={tab}
+          onChange={(key) => setTab(key as Tab)}
+          destroyOnHidden
+          items={[
+            {
+              key: 'documents',
+              label: t.admin.documentsTab,
+              icon: <FileTextOutlined />,
+              children: <DocumentsTab api={api} />,
+            },
+            {
+              key: 'history',
+              label: t.admin.historyTab,
+              icon: <HistoryOutlined />,
+              children: <HistoryTab api={api} onAddDocument={() => setTab('documents')} />,
+            },
+          ]}
+        />
+      </Layout.Content>
+    </Layout>
   );
 }

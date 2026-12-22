@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { Button, Card, Flex, Input, Typography } from 'antd';
+import { useState } from 'react';
 import { t } from '../i18n';
 
 const MAX_COMMENT_LENGTH = 1000;
@@ -10,8 +11,7 @@ export function NegativeFeedbackPanel({ onSubmit, onSkip }: { onSubmit: (comment
   const [comment, setComment] = useState('');
   const [sending, setSending] = useState(false);
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  const submit = async () => {
     if (!comment.trim()) {
       return;
     }
@@ -24,24 +24,25 @@ export function NegativeFeedbackPanel({ onSubmit, onSkip }: { onSubmit: (comment
   };
 
   return (
-    <form className="card rating" onSubmit={submit}>
-      <p className="rating__question">{t.customer.negativeQuestion}</p>
-      <textarea
-        value={comment}
-        onChange={(e) => setComment(e.target.value)}
-        placeholder={t.customer.negativeComment}
-        maxLength={MAX_COMMENT_LENGTH}
-        rows={2}
-        autoFocus
-      />
-      <div className="rating__actions">
-        <button type="button" className="button button--secondary" onClick={onSkip} disabled={sending}>
-          {t.customer.skip}
-        </button>
-        <button type="submit" className="button button--primary" disabled={!comment.trim() || sending}>
-          {t.common.send}
-        </button>
-      </div>
-    </form>
+    <Card size="small" className="panel-card" title={<Typography.Text strong>{t.customer.negativeQuestion}</Typography.Text>}>
+      <Flex vertical gap={12}>
+        <Input.TextArea
+          value={comment}
+          onChange={(e) => setComment(e.target.value)}
+          placeholder={t.customer.negativeComment}
+          maxLength={MAX_COMMENT_LENGTH}
+          autoSize={{ minRows: 2, maxRows: 5 }}
+          autoFocus
+        />
+        <Flex justify="flex-end" gap={8}>
+          <Button onClick={onSkip} disabled={sending}>
+            {t.customer.skip}
+          </Button>
+          <Button type="primary" onClick={submit} disabled={!comment.trim()} loading={sending}>
+            {t.common.send}
+          </Button>
+        </Flex>
+      </Flex>
+    </Card>
   );
 }

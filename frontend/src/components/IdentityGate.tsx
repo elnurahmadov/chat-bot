@@ -1,4 +1,6 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { LoginOutlined } from '@ant-design/icons';
+import { Button, Card, Form, Input, Typography } from 'antd';
+import { useState, type ReactNode } from 'react';
 import { t } from '../i18n';
 
 interface Props {
@@ -18,8 +20,7 @@ export function IdentityGate({ label, value, onSubmit, children }: Props) {
     return <>{children(value)}</>;
   }
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
+  const submit = () => {
     const trimmed = input.trim();
     if (trimmed) {
       onSubmit(trimmed);
@@ -28,17 +29,19 @@ export function IdentityGate({ label, value, onSubmit, children }: Props) {
 
   return (
     <div className="identity">
-      <form className="card identity__form" onSubmit={submit}>
-        <h2>{t.identity.title}</h2>
-        <label>
-          {label}
-          <input value={input} onChange={(e) => setInput(e.target.value)} maxLength={100} autoFocus />
-        </label>
-        <button type="submit" className="button button--primary" disabled={!input.trim()}>
-          {t.identity.submit}
-        </button>
-        <p className="muted">{t.identity.note}</p>
-      </form>
+      <Card title={t.identity.title} className="identity__card">
+        <Form layout="vertical" onFinish={submit} requiredMark={false}>
+          <Form.Item label={label}>
+            <Input value={input} onChange={(e) => setInput(e.target.value)} maxLength={100} autoFocus />
+          </Form.Item>
+          <Button type="primary" htmlType="submit" block icon={<LoginOutlined />} disabled={!input.trim()}>
+            {t.identity.submit}
+          </Button>
+        </Form>
+        <Typography.Paragraph type="secondary" className="identity__note">
+          {t.identity.note}
+        </Typography.Paragraph>
+      </Card>
     </div>
   );
 }

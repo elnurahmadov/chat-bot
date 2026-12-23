@@ -1,5 +1,6 @@
 package az.ingress.core.entity;
 
+import az.ingress.core.enums.MessageRole;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -11,11 +12,13 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
-import java.util.ArrayList;
-import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.SQLRestriction;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 
 @Getter
 @Setter
@@ -28,13 +31,28 @@ public class ChatMessage extends BaseEntity {
     @JoinColumn(name = "conversation_id", nullable = false, updatable = false)
     private Conversation conversation;
 
+    /**
+     * Read-only copy of the foreign key: queries by conversation use the column directly, without joining
+     * {@link Conversation} and its soft-delete filter (the admin history reads messages of deleted conversations).
+     */
+    @Column(name = "conversation_id", insertable = false, updatable = false)
+    private UUID conversationId;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "role", nullable = false, length = 20)
     private MessageRole role;
 
-    /** Always stored PII-masked. */
+    /**
+     * Customer messages are always stored PII-masked.
+     */
     @Column(name = "content", nullable = false, columnDefinition = "text")
     private String content;
+
+    /**
+     * Author of an {@link MessageRole#OPERATOR} message.
+     */
+    @Column(name = "operator_username", length = 100)
+    private String operatorUsername;
 
     @Column(name = "model_name", length = 100)
     private String modelName;
@@ -47,6 +65,12 @@ public class ChatMessage extends BaseEntity {
 
     @Column(name = "latency_ms")
     private Long latencyMs;
+
+    /**
+     * Set on the reply stored when the AI found no answer: the id of the customer question it could not answer.
+     */
+    @Column(name = "unanswered_question_id", updatable = false)
+    private UUID unansweredQuestionId;
 
     @ElementCollection
     @CollectionTable(name = "chat_message_source", joinColumns = @JoinColumn(name = "chat_message_id"))

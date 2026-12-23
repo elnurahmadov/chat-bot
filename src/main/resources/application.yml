@@ -10,9 +10,14 @@ spring:
     # Used only when no profile is set (e.g. plain "Run" in the IDE). dev/uat/prod always set SPRING_PROFILES_ACTIVE.
     default: local
   messages:
-    basename: messages
+    # The system speaks only Azerbaijani: the only message file
+    basename: messages_az
     encoding: UTF-8
     fallback-to-system-locale: false
+  web:
+    # Always Azerbaijani, whatever Accept-Language says
+    locale: az
+    locale-resolver: fixed
   threads:
     virtual:
       enabled: true
@@ -39,6 +44,8 @@ spring:
     multipart:
       max-file-size: 20MB
       max-request-size: 20MB
+      # Uploads stay in memory: customers' recordings must never be written to disk, not even as temporary files
+      file-size-threshold: 20MB
   http:
     clients:
       connect-timeout: 10s
@@ -72,6 +79,10 @@ chatbot:
   rag:
     top-k: 5
     similarity-threshold: 0.5
+    # A bank question (classifier: BANK_RELATED) the new question alone found nothing for is searched again with the
+    # customer's previous question + the new one, for follow-ups such as "bəs məbləğ?". Search only: the model and the
+    # stored question get the new question alone. false: such a question is handed off directly.
+    include-previous-question: true
   chat:
     max-history-messages: 6
   guardrail:
@@ -83,8 +94,21 @@ chatbot:
     default-access-level: INTERNAL
     # Stored in document / chunk metadata so re-indexing needs can be detected after a model change
     embedding-model-name: ${spring.ai.ollama.embedding.model}
-  access:
-    default-employee-access-levels: INTERNAL
+  conversation:
+    # A conversation with the AI is closed (expired) this long after it was opened
+    ai-session-duration: 24h
+    # A closed conversation is still shown to the customer this long after closing
+    closed-view-duration: 24h
+    # A conversation with an operator is closed when the customer does not write this long after the operator's last reply
+    customer-reply-timeout: 24h
+  speech:
+    # Voice input of the customer chat; false: POST /api/v1/speech/transcribe answers 404
+    enabled: true
+    # Self-hosted, OpenAI-compatible speech-to-text server — recordings must not leave the bank
+    base-url: ${STT_BASE_URL}
+    model: ${STT_MODEL:Systran/faster-whisper-medium}
+    max-file-size: 5MB
+    timeout: 180s
 
 management:
   endpoints:

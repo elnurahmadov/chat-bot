@@ -3,7 +3,10 @@ services:
   postgres:
     image: pgvector/pgvector:pg17
     container_name: chatbot-postgres
+    # Columns are timestamptz (absolute instants); this only sets the zone DB clients see them in (UTC+4, not UTC)
+    command: ["postgres", "-c", "timezone=Asia/Baku", "-c", "log_timezone=Asia/Baku"]
     environment:
+      TZ: Asia/Baku
       POSTGRES_DB: ${DB_NAME:-chatbot}
       POSTGRES_USER: ${DB_USERNAME:-chatbot}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-chatbot}
@@ -35,6 +38,27 @@ services:
       - ollama-data:/root/.ollama
     restart: unless-stopped
 
+  # Local speech-to-text server (Whisper on CPU, OpenAI-compatible API). Model download: see README "Run locally".
+  stt:
+    image: ghcr.io/speaches-ai/speaches:0.8.3-cpu
+    container_name: chatbot-stt
+    ports:
+      - "${STT_PORT:-8000}:8000"
+    environment:
+      WHISPER__INFERENCE_DEVICE: cpu
+      WHISPER__COMPUTE_TYPE: int8
+      # Keep the model loaded between requests
+      WHISPER__TTL: -1
+      LOG_LEVEL: info
+      ENABLE_UI: "false"
+    # Uploaded audio is buffered here: memory only, never written to disk
+    tmpfs:
+      - /tmp
+    volumes:
+      - stt-models:/home/ubuntu/.cache/huggingface/hub
+    restart: unless-stopped
+
 volumes:
   postgres-data:
   ollama-data:
+  stt-models:

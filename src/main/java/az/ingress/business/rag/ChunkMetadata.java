@@ -1,6 +1,8 @@
 package az.ingress.business.rag;
 
-/** Metadata keys stored with every chunk in {@code vector_store}. */
+/**
+ * Metadata keys stored with every chunk in {@code vector_store}.
+ */
 public final class ChunkMetadata {
 
     public static final String DOCUMENT_ID = "documentId";

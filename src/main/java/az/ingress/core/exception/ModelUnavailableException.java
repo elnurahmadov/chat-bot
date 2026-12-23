@@ -2,7 +2,9 @@ package az.ingress.core.exception;
 
 import org.springframework.http.HttpStatus;
 
-/** The LLM or embedding model server did not answer (down, timeout, ...). */
+/**
+ * The LLM or embedding model server did not answer (down, timeout, ...).
+ */
 public class ModelUnavailableException extends ChatbotException {
 
     public ModelUnavailableException(Throwable cause) {

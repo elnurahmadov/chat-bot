@@ -1,0 +1,4 @@
+root = false
+
+[*.{ts,tsx,json,css,html}]
+indent_size = 2

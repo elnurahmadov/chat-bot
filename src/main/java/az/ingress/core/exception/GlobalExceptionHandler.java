@@ -24,7 +24,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ChatbotException.class)
     public ProblemDetail handleChatbotException(ChatbotException ex) {
         String detail = messageSource.getMessage(ex.getMessageKey(), ex.getMessageArgs(), ex.getMessageKey(),
-                LocaleContextHolder.getLocale());
+            LocaleContextHolder.getLocale());
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(ex.getStatus(), detail);
         problem.setProperty("code", ex.getMessageKey());
         return problem;

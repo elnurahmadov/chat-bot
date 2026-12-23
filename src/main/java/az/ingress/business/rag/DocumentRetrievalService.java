@@ -1,20 +1,19 @@
 package az.ingress.business.rag;
 
 import az.ingress.core.configuration.ChatbotProperties;
-import az.ingress.core.security.EmployeeContext;
-import java.util.ArrayList;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.rag.Query;
 import org.springframework.ai.rag.retrieval.search.VectorStoreDocumentRetriever;
 import org.springframework.ai.vectorstore.VectorStore;
-import org.springframework.ai.vectorstore.filter.Filter;
-import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 /**
- * Finds the chunks relevant to a question. ALWAYS applies the employee's access filter — never bypass it.
+ * Finds the chunks relevant to a question. The chatbot serves customers only, so every active document of the
+ * knowledge base is searched; the {@code accessLevel} chunk metadata is kept but not used (decision 2026-12-08).
+ * Superseded and removed documents have no chunks in the vector store.
  */
 @Service
 @RequiredArgsConstructor
@@ -23,22 +22,12 @@ public class DocumentRetrievalService {
     private final VectorStore vectorStore;
     private final ChatbotProperties properties;
 
-    public List<Document> retrieve(EmployeeContext employee, String question) {
+    public List<Document> retrieve(String question) {
         VectorStoreDocumentRetriever retriever = VectorStoreDocumentRetriever.builder()
-                .vectorStore(vectorStore)
-                .topK(properties.rag().topK())
-                .similarityThreshold(properties.rag().similarityThreshold())
-                .filterExpression(accessFilter(employee))
-                .build();
+            .vectorStore(vectorStore)
+            .topK(properties.rag().topK())
+            .similarityThreshold(properties.rag().similarityThreshold())
+            .build();
         return retriever.retrieve(new Query(question));
-    }
-
-    /**
-     * Chunks the employee may read. TEMPORARY: every employee gets the configured default access levels until the
-     * access model is decided (decisions.md O2); then levels / department come from {@link EmployeeContext}.
-     */
-    Filter.Expression accessFilter(EmployeeContext employee) {
-        List<Object> levels = new ArrayList<>(properties.access().defaultEmployeeAccessLevels());
-        return new FilterExpressionBuilder().in(ChunkMetadata.ACCESS_LEVEL, levels).build();
     }
 }

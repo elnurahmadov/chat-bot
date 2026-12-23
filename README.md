@@ -1,10 +1,11 @@
 # Bank Assistant Chatbot
 
-Internal AI assistant for bank employees. Ask questions in Azerbaijani, Russian or English about the bank's
-products, tariffs, procedures, internal regulations and systems — the bot answers from the bank's own documents
-and shows the sources it used.
+AI assistant for bank customers. A customer opens the "Chatbot" section in the bank application (mobile WebView or
+site) and asks questions in Azerbaijani about the bank's products, services and procedures — the
+bot answers from the bank's own documents (the knowledge base). Questions the AI cannot answer are handed off to bank
+**operators**; **admins** manage the documents and review the chat history.
 
-> **Phase 1:** employees only, knowledge Q&A only. No customer data, no access to core banking, no actions.
+> Knowledge Q&A only. No customer data, no access to core banking, no actions.
 
 ---
 
@@ -14,15 +15,20 @@ The service uses **Retrieval-Augmented Generation (RAG)**:
 
 1. **Ingestion** — documents (PDF, DOCX, HTML, Confluence/SharePoint pages) are parsed, split into chunks,
    converted to embeddings and stored in PostgreSQL (`pgvector`) together with metadata
-   (department, access level, language, version).
-2. **Retrieval** — when an employee asks a question, the most relevant chunks are found by vector similarity,
-   filtered by what that employee is allowed to see.
+   (department, version).
+2. **Retrieval** — when a customer asks a question, the most relevant chunks of the active documents are found by
+   vector similarity.
 3. **Generation** — the LLM receives the question + retrieved chunks + conversation history and writes an answer
-   using *only* that context, with citations. If nothing relevant is found, it says so instead of guessing.
+   using *only* that context. If the documents do not contain the answer, the LLM returns a marker and the
+   conversation is handed off to an operator. If no document matches at all, a short LLM call classifies the
+   question: not about the bank → fixed refusal; greeting / thanks → fixed polite reply; about the bank → operator.
+
+A customer has one open conversation at a time. A conversation with the AI lasts 24 h; after the handoff it stays open
+until the operator closes it or the customer does not answer the operator for 24 h.
 
 ```
 ┌──────────┐   JWT    ┌──────────────────────────── chatbot service ─────────────────────────────┐
-│ Employee │ ───────> │ Controller → Guardrails → ChatClient (memory + RAG advisors) → Audit      │
+│ Customer │ ───────> │ Controller → Guardrails → ChatClient (memory + RAG advisors) → Audit      │
 │   (UI)   │ <─SSE─── │                                 │                    │                     │
 └──────────┘          └─────────────────────────────────┼────────────────────┼─────────────────────┘
                                                         ▼                    ▼
@@ -60,7 +66,12 @@ docker compose up -d postgres ollama
 docker compose exec ollama ollama pull bge-m3          # multilingual embeddings
 docker compose exec ollama ollama pull qwen2.5:14b     # chat model
 
-# 3. Run the application (Liquibase migrations run on startup)
+# 3. Voice input: start the speech-to-text server and download the Whisper model (once, ~1.5 GB, kept in a volume)
+docker compose up -d stt
+curl -X POST http://localhost:8000/v1/models/Systran/faster-whisper-medium   # PowerShell: curl.exe
+curl http://localhost:8000/v1/models                                         # the model must be listed
+
+# 4. Run the application (Liquibase migrations run on startup)
 ./gradlew bootRun --args='--spring.profiles.active=local'
 ```
 
@@ -84,50 +95,67 @@ The service starts on `http://localhost:8080/chatbot`. Swagger UI: `http://local
 | `LLM_API_KEY`          | API key (if the endpoint needs one)           | —                                           |
 | `LLM_CHAT_MODEL`       | Chat model name                               | `qwen2.5:14b`                               |
 | `LLM_EMBEDDING_MODEL`  | Embedding model name                          | `bge-m3`                                    |
+| `STT_BASE_URL`         | Self-hosted speech-to-text server, without `/v1` | `http://localhost:8000`                  |
+| `STT_MODEL`            | Whisper model name                            | `Systran/faster-whisper-medium`             |
 | `EMBEDDING_DIMENSIONS` | Vector size (must match Liquibase changeset)  | `1024`                                      |
-| `JWT_ISSUER_URI`       | Identity provider issuer                      | `https://sso.bank.az/realms/employees`      |
+| `JWT_ISSUER_URI`       | Identity provider issuer                      | `https://sso.bank.az/realms/customers`      |
 
 ## API (v1)
 
-| Method   | Path                                       | Description                                  |
-|----------|--------------------------------------------|----------------------------------------------|
-| `POST`   | `/api/v1/chat`                             | Ask a question, get a full answer + sources  |
-| `POST`   | `/api/v1/chat/stream`                      | Same, streamed as Server-Sent Events         |
-| `GET`    | `/api/v1/conversations`                    | List the current employee's conversations    |
-| `GET`    | `/api/v1/conversations/{id}/messages`      | Messages of a conversation                   |
-| `DELETE` | `/api/v1/conversations/{id}`               | Delete a conversation                        |
-| `POST`   | `/api/v1/messages/{id}/feedback`           | Thumbs up/down + optional comment            |
-| `POST`   | `/api/v1/admin/documents`                  | Upload & index a document (`KB_ADMIN` role)  |
-| `GET`    | `/api/v1/admin/documents`                  | List indexed documents                       |
-| `POST`   | `/api/v1/admin/documents/{id}/reindex`     | Re-index a document                          |
-| `DELETE` | `/api/v1/admin/documents/{id}`             | Remove a document and its chunks             |
+Until authentication is integrated the caller is identified by temporary headers: `X-Customer-Id`,
+`X-Operator-Username`, `X-Admin-Username`.
 
-Example:
-
-```bash
-curl -X POST http://localhost:8080/chatbot/api/v1/chat \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"conversationId": null, "question": "Kredit kartı üzrə güzəşt müddəti neçə gündür?"}'
-```
-
-```json
-{
-  "conversationId": "7f1c...",
-  "messageId": "a92e...",
-  "answer": "Kredit kartları üzrə güzəşt müddəti 45 gündür ...",
-  "sources": [
-    { "documentId": "...", "title": "Kart məhsulları üzrə tariflər", "section": "3.2", "url": "..." }
-  ]
-}
-```
+| Method   | Path                                               | Who      | Description                                         |
+|----------|----------------------------------------------------|----------|-----------------------------------------------------|
+| `POST`   | `/api/v1/conversations/current`                    | customer | Open the chat: current conversation + messages      |
+| `POST`   | `/api/v1/conversations/new`                        | customer | Start a new conversation (409 while one is open)    |
+| `GET`    | `/api/v1/conversations/{id}`                       | customer | Conversation status (polling)                       |
+| `GET`    | `/api/v1/conversations/{id}/messages`              | customer | Messages, incl. operator replies                    |
+| `POST`   | `/api/v1/conversations/{id}/rating`                | customer | 1-5 stars + comment; closes the conversation        |
+| `POST`   | `/api/v1/chat`                                     | customer | Ask a question in the open conversation             |
+| `POST`   | `/api/v1/speech/transcribe`                        | customer | Voice input: recording → text (does not send it)    |
+| `POST`   | `/api/v1/messages/{id}/feedback`                   | customer | "Was my answer helpful? Yes / No"                   |
+| `GET`    | `/api/v1/operator/conversations/waiting`           | operator | Queue: handed-off conversations nobody has taken    |
+| `GET`    | `/api/v1/operator/conversations/mine`              | operator | Conversations taken by the operator                 |
+| `GET`    | `/api/v1/operator/conversations/{id}/messages`     | operator | Whole conversation (AI part included) with sources  |
+| `POST`   | `/api/v1/operator/conversations/{id}/take`         | operator | Take (409 if another operator was first)            |
+| `POST`   | `/api/v1/operator/conversations/{id}/release`      | operator | Put back into the queue                             |
+| `POST`   | `/api/v1/operator/conversations/{id}/messages`     | operator | Reply to the customer                               |
+| `POST`   | `/api/v1/operator/conversations/{id}/close`        | operator | Close the conversation                              |
+| `POST`   | `/api/v1/admin/documents`                          | admin    | Upload & index a document                           |
+| `GET`    | `/api/v1/admin/documents`                          | admin    | List active documents                               |
+| `POST`   | `/api/v1/admin/documents/{id}/versions`            | admin    | Upload a new version (replaces the old one)         |
+| `DELETE` | `/api/v1/admin/documents/{id}`                     | admin    | Remove a document (soft delete, chunks leave the index) |
+| `GET`    | `/api/v1/admin/conversations`                      | admin    | Chat history, paged (deleted conversations included); `filter=HANDED_OFF\|NEGATIVE_FEEDBACK\|LOW_RATING` |
+| `GET`    | `/api/v1/admin/conversations/filter-counts`        | admin    | Numbers shown next to the history filters           |
+| `GET`    | `/api/v1/admin/conversations/unanswered-questions` | admin    | Questions the AI found no answer to, most asked first |
+| `GET`    | `/api/v1/admin/conversations/{id}/messages`        | admin    | Messages with sources, operator names and filter marks |
 
 Interactive API docs (generated from the controllers): `http://localhost:8080/chatbot/swagger-ui.html`.
 A Postman collection with every endpoint is in `postman/chatbot.postman_collection.json`.
 
+## Frontend
+
+`frontend/` — React + Vite + TypeScript, three screens of one app: `/` customer chat (responsive, for the mobile
+WebView and the site; the bank application passes `?customerId=...`), `/operator`, `/admin`. All texts are in
+`frontend/src/i18n/az.ts` (the system speaks only Azerbaijani).
+
+```bash
+cd frontend
+npm install
+npm run dev      # http://localhost:5173 — proxies /chatbot to the backend on :8080
+npm run build    # type check + production build (dist/)
+```
+
+### Voice input
+
+The customer records a question (max 60 s), the self-hosted Whisper server turns it into text, the customer checks the text and
+sends it. Browsers allow the microphone only on HTTPS and on `localhost`. Recordings are not stored and never leave the bank.
+`chatbot.speech.enabled: false` switches the endpoint off (404).
+
 ## Adding knowledge
 
-- **Manually:** upload via `POST /api/v1/admin/documents` with metadata (`department`, `accessLevel`, `language`,
+- **Manually:** upload via `POST /api/v1/admin/documents` with metadata (`department`, `accessLevel`,
   `effectiveDate`).
 - **Automatically:** a scheduled job re-syncs configured sources (Confluence / SharePoint / shared folders) and
   re-embeds only documents whose content hash changed.
@@ -145,8 +173,9 @@ and use clear headings — chunks keep their section title as context.
 
 ## Security
 
-- Corporate SSO only; every request carries the employee's identity and access level.
-- Retrieval is filtered by document access level / department.
+- Identity: temporary headers (`HeaderIdentityResolver`) until real authentication (JWT) is integrated.
+- The knowledge base is for customers: every active document may be used in answers, but document titles and
+  sources are never returned to customers (only to operators and admins).
 - PII (FIN, card numbers, IBAN, phone, email) is masked before reaching the model or logs.
 - Models run inside the bank's perimeter — no data is sent to public AI services.
 - All questions and answers are audited; retention is configurable.
@@ -154,12 +183,12 @@ and use clear headings — chunks keep their section title as context.
 
 ## Roadmap
 
-- [ ] Phase 1 — employee knowledge Q&A (RAG, citations, feedback, admin upload)
+- [x] Customer chat with handoff to operators, operator and admin screens
+- [ ] Real authentication (JWT) for customers, operators and admins
 - [ ] Hybrid search (vector + full-text) and re-ranking
 - [ ] Source connectors (Confluence, SharePoint, DMS)
 - [ ] Analytics dashboard: unanswered questions, feedback, usage per department
 - [ ] Phase 2 — read-only tools (e.g. live tariffs, branch info) with strict authorization
-- [ ] Phase 3 — evaluate customer-facing use (separate security & compliance review)
 
 ## Project docs
 

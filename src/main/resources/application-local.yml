@@ -16,6 +16,10 @@ spring:
       embedding:
         keep-alive: ${LLM_KEEP_ALIVE:24h}
 
+chatbot:
+  speech:
+    base-url: ${STT_BASE_URL:http://localhost:8000}
+
 logging:
   level:
     az.ingress: DEBUG

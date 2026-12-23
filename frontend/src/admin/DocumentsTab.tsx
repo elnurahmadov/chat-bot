@@ -1,5 +1,5 @@
 import { DeleteOutlined, DownloadOutlined, InboxOutlined, SyncOutlined, UploadOutlined } from '@ant-design/icons';
-import { Button, Card, Col, Form, Input, Modal, Popconfirm, Row, Select, Space, Table, Tooltip, Typography, Upload } from 'antd';
+import { Button, Card, Col, Form, Input, Modal, Popconfirm, Row, Space, Table, Tooltip, Typography, Upload } from 'antd';
 import type { TableColumnsType, UploadFile } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import type { adminApi, DocumentFields } from '../api/admin';
@@ -11,7 +11,6 @@ import { t } from '../i18n';
 
 type AdminApi = ReturnType<typeof adminApi>;
 
-const LANGUAGES = ['az', 'ru', 'en'];
 
 /**
  * Lets the browser save the downloaded file under its original name. The file is fetched with the admin header, so a plain
@@ -115,7 +114,6 @@ export function DocumentsTab({ api }: { api: AdminApi }) {
         </>
       ),
     },
-    { title: t.admin.language, dataIndex: 'language', width: 70 },
     { title: t.admin.department, dataIndex: 'department', width: 140 },
     { title: t.admin.uploadedBy, dataIndex: 'uploadedBy', width: 140 },
     { title: t.admin.lastUpdated, dataIndex: 'createdAt', width: 150, render: (value: string) => formatTime(value) },
@@ -158,7 +156,7 @@ export function DocumentsTab({ api }: { api: AdminApi }) {
   return (
     <Space orientation="vertical" size={16} className="full-width">
       <Card title={t.admin.upload}>
-        <DocumentForm submitText={t.admin.upload} isNew onSubmit={upload} />
+        <DocumentForm submitText={t.admin.upload} onSubmit={upload} />
       </Card>
 
       <Modal
@@ -190,8 +188,6 @@ export function DocumentsTab({ api }: { api: AdminApi }) {
 
 interface FormProps {
   submitText: string;
-  /** A new document (not a new version): the language is preselected. */
-  isNew?: boolean;
   onSubmit: (file: File, fields: DocumentFields) => Promise<boolean>;
   onCancel?: () => void;
 }
@@ -199,13 +195,12 @@ interface FormProps {
 interface FormValues {
   title?: string;
   department?: string;
-  language?: string;
 }
 
 /**
  * Upload form. For a new version empty fields are taken over from the old version by the backend.
  */
-function DocumentForm({ submitText, isNew, onSubmit, onCancel }: FormProps) {
+function DocumentForm({ submitText, onSubmit, onCancel }: FormProps) {
   const [form] = Form.useForm<FormValues>();
   const [files, setFiles] = useState<UploadFile[]>([]);
   const [sending, setSending] = useState(false);
@@ -219,7 +214,6 @@ function DocumentForm({ submitText, isNew, onSubmit, onCancel }: FormProps) {
     const ok = await onSubmit(file, {
       title: values.title?.trim() ?? '',
       department: values.department?.trim() ?? '',
-      language: values.language ?? '',
     });
     setSending(false);
     if (ok) {
@@ -229,7 +223,7 @@ function DocumentForm({ submitText, isNew, onSubmit, onCancel }: FormProps) {
   };
 
   return (
-    <Form form={form} layout="vertical" onFinish={submit} initialValues={{ language: isNew ? 'az' : undefined }}>
+    <Form form={form} layout="vertical" onFinish={submit}>
       <Form.Item label={t.admin.file} required>
         {/* beforeUpload returns false: the file is kept in the form and sent by onSubmit with the admin header */}
         <Upload.Dragger
@@ -253,15 +247,6 @@ function DocumentForm({ submitText, isNew, onSubmit, onCancel }: FormProps) {
         <Col xs={24} md={8}>
           <Form.Item label={t.admin.department} name="department">
             <Input maxLength={100} />
-          </Form.Item>
-        </Col>
-        <Col xs={24} md={6}>
-          <Form.Item label={t.admin.language} name="language">
-            <Select
-              allowClear={!isNew}
-              placeholder="—"
-              options={LANGUAGES.map((l) => ({ value: l, label: l }))}
-            />
           </Form.Item>
         </Col>
       </Row>

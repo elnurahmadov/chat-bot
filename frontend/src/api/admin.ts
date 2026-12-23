@@ -13,7 +13,6 @@ import type {
 export interface DocumentFields {
   title?: string;
   department?: string;
-  language?: string;
 }
 
 function documentForm(file: File, fields: DocumentFields): FormData {

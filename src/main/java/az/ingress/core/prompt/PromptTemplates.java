@@ -59,8 +59,7 @@ public class PromptTemplates {
     }
 
     /**
-     * Parameters: {@code history}, {@code question}, {@code language} (English name of the language the topic of a
-     * NOT_BANK_RELATED message must be written in: the language of the reply template, {@code chat.reply-language}).
+     * Parameters: {@code history}, {@code question}.
      */
     public Resource classifyUserPrompt() {
         return classifyUserPrompt;

@@ -8,7 +8,6 @@ import az.ingress.core.security.AdminContext;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ContentDisposition;
@@ -60,10 +59,8 @@ public class DocumentAdminController {
         @Parameter(description = "Owning department")
         @RequestParam(required = false) @Size(max = 100) String department,
         @Parameter(description = "Access level; defaults to chatbot.ingestion.default-access-level")
-        @RequestParam(required = false) @Size(max = 50) String accessLevel,
-        @Parameter(description = "Document language: az, ru or en")
-        @RequestParam(required = false) @Pattern(regexp = "az|ru|en") String language) {
-        return ingestionService.upload(admin, new UploadCommand(file, title, department, accessLevel, language));
+        @RequestParam(required = false) @Size(max = 50) String accessLevel) {
+        return ingestionService.upload(admin, new UploadCommand(file, title, department, accessLevel));
     }
 
     @PostMapping(path = "/{id}/versions", consumes = MULTIPART_FORM_DATA_VALUE)
@@ -82,10 +79,8 @@ public class DocumentAdminController {
         @Parameter(description = "Owning department; defaults to the old version's department")
         @RequestParam(required = false) @Size(max = 100) String department,
         @Parameter(description = "Access level; defaults to the old version's access level")
-        @RequestParam(required = false) @Size(max = 50) String accessLevel,
-        @Parameter(description = "Document language: az, ru or en; defaults to the old version's language")
-        @RequestParam(required = false) @Pattern(regexp = "az|ru|en") String language) {
-        return ingestionService.uploadNewVersion(admin, id, new UploadCommand(file, title, department, accessLevel, language));
+        @RequestParam(required = false) @Size(max = 50) String accessLevel) {
+        return ingestionService.uploadNewVersion(admin, id, new UploadCommand(file, title, department, accessLevel));
     }
 
     @DeleteMapping("/{id}")

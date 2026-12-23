@@ -40,7 +40,7 @@ class QuestionClassifierTest {
     @ParameterizedTest
     @CsvSource({
         "'NOT_BANK_RELATED | Məzuniyyət pulu', Məzuniyyət pulu",
-        "'NOT_BANK_RELATED|  Отпускные.  ', Отпускные",
+        "'NOT_BANK_RELATED|  Hava proqnozu.  ', Hava proqnozu",
         "'NOT_BANK_RELATED | \"Weather   forecast\"!', Weather forecast",
         "'NOT_BANK_RELATED | [Hava] {proqnozu} :)', Hava proqnozu"
     })

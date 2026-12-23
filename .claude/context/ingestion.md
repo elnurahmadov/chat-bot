@@ -14,7 +14,7 @@ Expected volume: 100–500 documents. Formats: PDF (text-based — no scanned PD
 | `title`         | yes      |                                                             |
 | `department`    | yes      | Stored, not used for filtering                              |
 | `accessLevel`   | yes      | Stored, not used (decision 30: every active document is used for customers; not shown in the admin screen) |
-| `language`      | yes      | `az`, `ru`, `en`                                            |
+| `language`      | —        | Always `az`, set by the backend; not an input (decision 36) |
 | `version`       | yes      |                                                             |
 | `effectiveDate` | yes      | Document is not used before this date                       |
 | `expiryDate`    | no       | Document is removed from answers automatically after this date |

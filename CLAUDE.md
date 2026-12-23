@@ -40,7 +40,7 @@ Base package: `az.ingress`
 
 ```
 controller/         REST endpoints (v1)
-  chat/             Customer: chat, current / new conversation, messages, rating
+  chat/             Customer: chat, current / new conversation, messages, rating, voice input (speech to text)
   feedback/         "Was my answer helpful? Yes / No" on AI answers
   operator/         Operator: queue, take / release, reply, close handed-off conversations
   admin/            Knowledge-base management (upload, new version, delete documents), chat history
@@ -53,7 +53,7 @@ business/
   guardrail/        Input/output guards: PII masking, prompt-injection detection, off-topic & scope checks
   dto/              Request/response records used by controllers
   validation/       Custom JSR-303 validators
-  client/           Feign/RestClient clients to document sources (Confluence, SharePoint, DMS) if needed
+  client/           RestClient clients: SpeechToTextClient; later document sources (Confluence, SharePoint, DMS) if needed
   mapper/           MapStruct DTO ↔ Entity mappers
   repository/       Spring Data JPA repositories
 
@@ -81,15 +81,14 @@ Customer (UI) ──(header today, JWT later)──> ChatController  POST /api/v
       → DocumentRetrievalService       (VectorStoreDocumentRetriever: topK, similarityThreshold; every active
                                         document — no access-level filter, the chatbot serves customers only),
                                         searched with the new question alone
-      → no chunks?  → QuestionClassifier (classify-question-*.st, history + question as delimited data, plus the
-                                        language of the reply template — chat.reply-language of the request locale):
+      → no chunks?  → QuestionClassifier (classify-question-*.st, history + question as delimited data):
                         labels checked in the order ABUSIVE → GOODBYE → THANKS → SMALL_TALK → ABOUT_ASSISTANT →
                         NOT_BANK_RELATED → BANK_RELATED (a message with a question is never one of the first four):
                         ABUSIVE → fixed apology, no handoff | THANKS → fixed reply | SMALL_TALK (greeting) → fixed
                         polite reply | ABOUT_ASSISTANT → fixed "what I can answer" reply |
                         GOODBYE → fixed goodbye + ConversationService.saveAnswerAndEnd (CLOSED, CUSTOMER_ENDED,
                                   ratingRequested = true; rating allowed once within closed-view-duration) |
-                        NOT_BANK_RELATED → fixed refusal naming the topic (written in that language; no usable topic →
+                        NOT_BANK_RELATED → fixed refusal naming the topic (written in Azerbaijani; no usable topic →
                                            general refusal)
                         (no second search for these) |
                         BANK_RELATED → rag.include-previous-question on: search again with the customer's previous
@@ -108,6 +107,15 @@ Retrieval and history are done explicitly in `ChatService` rather than through `
 `MessageChatMemoryAdvisor`: it gives deterministic handoff / fixed replies, direct access to
 the retrieved chunks for audit/citations, and append-only message storage (see Chat memory below).
 Not yet implemented: query rewriting for follow-up questions, SSE streaming, output guard.
+
+### Voice Input (speech to text)
+
+`POST /api/v1/speech/transcribe` (multipart `audio`) → `SpeechService` → `SpeechToTextClient` (RestClient) → self-hosted
+Whisper server (OpenAI-compatible `/v1/audio/transcriptions`; `stt` service in `docker-compose.yml`) → `{text}`. The text goes
+into the question field; the customer checks it and sends it themselves through the normal chat flow. The endpoint never sends
+a question, writes nothing to the database and does not change the conversation. No voice answers (TTS).
+Audio is never stored (multipart uploads stay in memory: `file-size-threshold`); audio and recognized text are never logged.
+Do not add the Spring AI OpenAI starter for this: its models would conflict with the Ollama `ChatModel`.
 
 ### Key Architectural Decisions
 
@@ -157,8 +165,10 @@ Not yet implemented: query rewriting for follow-up questions, SSE streaming, out
 - **Hybrid search (planned)**: combine pgvector cosine similarity with PostgreSQL full-text search (`tsvector`,
   `simple` config — there is no built-in Azerbaijani dictionary) for exact terms such as product codes, tariff
   names and regulation numbers. Merge results with Reciprocal Rank Fusion.
-- **Multilingual**: documents and questions may be in Azerbaijani, Russian or English. Use a multilingual
-  embedding model (e.g. `bge-m3`). The bot answers in the language of the question.
+- **Azerbaijani only** (decision 2026-12-23): answers, fixed replies, error messages, the topic of a refusal and the screens
+  are always in Azerbaijani, also when the customer writes in another language. The locale is fixed (`spring.web.locale: az`,
+  `locale-resolver: fixed`), `Accept-Language` is ignored. Every document is stored with `language = az`; the admin does not
+  choose it. The embedding model is still `bge-m3`.
 - **Embedding model change = re-index**: the vector column dimension is fixed in Liquibase. Changing the embedding
   model requires a new changeset (new dimension) and a full re-ingestion. Store `embeddingModel` in chunk metadata.
 - **Document versions**: a new version is uploaded explicitly (`POST /api/v1/admin/documents/{id}/versions`). In one
@@ -288,10 +298,13 @@ Custom properties (prefix `chatbot.`, bound to `core/configuration/ChatbotProper
 found nothing for is searched again with the customer's previous question), `chat.max-history-messages`,
 `guardrail.max-question-length`, `guardrail.max-in-flight-questions`, `ingestion.chunk-size`, `ingestion.chunk-overlap`,
 `ingestion.default-access-level`, `ingestion.embedding-model-name`,
-`conversation.ai-session-duration`, `conversation.closed-view-duration`, `conversation.customer-reply-timeout`. Planned: `rag.max-context-tokens`, `audit.retention-days`.
+`conversation.ai-session-duration`, `conversation.closed-view-duration`, `conversation.customer-reply-timeout`,
+`speech.enabled` (`false`: 404), `speech.base-url`, `speech.model`,
+`speech.max-file-size`, `speech.timeout`. Planned: `rag.max-context-tokens`, `audit.retention-days`.
 
 Model settings: `LLM_BASE_URL`, `LLM_CHAT_MODEL` (default `qwen2.5:14b`; `local` profile: `qwen2.5:7b`),
 `LLM_EMBEDDING_MODEL` (default `bge-m3`), `LLM_READ_TIMEOUT` (default `10m`), `LLM_KEEP_ALIVE` (`local`: `24h`).
+Speech-to-text settings: `STT_BASE_URL` (`local`: `http://localhost:8000`), `STT_MODEL`; the language sent is always `az`.
 Measured on the CPU-only dev laptop: `qwen2.5:14b` ≈ 16 tok/s prompt, 3.6 tok/s generation (≈ 70 s per answer
 when loaded, +30–60 s if the model has to be reloaded). Production needs a GPU model server.
 
@@ -325,8 +338,8 @@ when loaded, +30–60 s if the model has to be reloaded). Production needs a GPU
 
 All code must be written in **English**: class names, method names, field names, comments, Liquibase `remarks`,
 Git commit messages, and `.claude/context/` documentation files.
-Exception: prompt templates and user-facing messages may contain Azerbaijani / Russian text; user-facing strings
-go to `messages_az.properties`, `messages_ru.properties`, `messages_en.properties`.
+Exception: prompt templates and user-facing messages may contain Azerbaijani text; user-facing strings go to
+`messages_az.properties`, the only message file. Do not add other languages.
 
 ## Claude Guidance
 

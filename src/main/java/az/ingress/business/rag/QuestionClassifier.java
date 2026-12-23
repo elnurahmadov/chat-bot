@@ -137,17 +137,13 @@ public class QuestionClassifier {
 
     /**
      * Throws the client's exception when the model is not reachable.
-     *
-     * @param topicLanguage English name of the language the topic of a {@link QuestionCategory#NOT_BANK_RELATED} message
-     *                      is written in: the language of the reply template it is put into (e.g. "Azerbaijani")
      */
-    public Classification classify(List<ChatTurn.HistoryMessage> history, String maskedQuestion, String topicLanguage) {
+    public Classification classify(List<ChatTurn.HistoryMessage> history, String maskedQuestion) {
         ChatResponse response = chatClient.prompt()
             .system(prompts.classifySystemPrompt())
             .user(user -> user.text(prompts.classifyUserPrompt())
                 .param("history", formatHistory(history))
-                .param("question", maskedQuestion)
-                .param("language", topicLanguage))
+                .param("question", maskedQuestion))
             .call()
             .chatResponse();
         String output = response == null || response.getResult() == null ? null : response.getResult().getOutput().getText();

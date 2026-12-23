@@ -24,7 +24,7 @@ public interface DocumentIngestionService {
     /**
      * Indexes a new version of an active document and retires the old one in the same transaction: the old row is
      * soft-deleted with status {@code SUPERSEDED} and its chunks are removed from the index. Metadata not given in
-     * the command (title, department, access level, language) is taken over from the old version.
+     * the command (title, department, access level) is taken over from the old version.
      */
     DocumentResponse uploadNewVersion(AdminContext admin, UUID documentId, UploadCommand command);
 
@@ -48,6 +48,6 @@ public interface DocumentIngestionService {
     record DocumentFileContent(String fileName, String contentType, byte[] content) {
     }
 
-    record UploadCommand(MultipartFile file, String title, String department, String accessLevel, String language) {
+    record UploadCommand(MultipartFile file, String title, String department, String accessLevel) {
     }
 }

@@ -3,7 +3,7 @@
 ## Business goal
 
 **Changed 2026-12-08:** the chatbot serves **bank customers**, not employees. A customer opens the "Chatbot" section at
-the top of the bank application (mobile WebView or site), asks in natural language (Azerbaijani, Russian or English)
+the top of the bank application (mobile WebView or site), asks in natural language (Azerbaijani)
 and gets a short answer **grounded in the bank's knowledge base**. Questions the AI cannot answer go to a bank
 operator, who continues the conversation with the customer.
 
@@ -30,6 +30,8 @@ Expected load: **200–500 users** in Phase 1.
   comment, which closes the conversation.
 - A goodbye to the AI ("hələlik", "thanks, bye") closes the conversation at once (close reason `CUSTOMER_ENDED`) and
   offers the same star rating (`ratingRequested` in the chat response; the panel can be closed with X without rating).
+- Voice input (first version): the customer records a question (max 60 s), it is turned into text in the question field,
+  the customer checks it and sends it themselves. Answers stay written: no voice answers (TTS).
 - Admin screen: documents and chat history with filters (handed off, questions the AI found no answer to — most
   asked first, "No" feedback, rating ≤ 2).
 - Admin document management (upload, list, re-index, remove).
@@ -58,7 +60,7 @@ Expected load: **200–500 users** in Phase 1.
 
 ## Domain entities (conceptual)
 
-- **Document** — title, source, externalId, department, accessLevel, language, version, effectiveDate,
+- **Document** — title, source, externalId, department, accessLevel, language (always `az`), version, effectiveDate,
   expiryDate, contentHash, status (`ACTIVE`, `EXPIRED`, `REMOVED`), uploadedBy, timestamps, soft-delete flag.
 - **Conversation** — owner (customer id, column `customer_id`), title, status (`AI_ACTIVE`,
   `WAITING_OPERATOR`, `WITH_OPERATOR`, `CLOSED`), close reason (`RATED`, `EXPIRED`, `OPERATOR_CLOSED`,
@@ -75,6 +77,8 @@ Expected load: **200–500 users** in Phase 1.
 
 ## Business rules
 
+**The system speaks only Azerbaijani** (2026-12-23): answers, fixed replies, errors, documents and screens.
+
 1. **Soft delete only — hard delete is forbidden everywhere in the application.** Every business entity has a
    `deleted` flag (plus `deletedAt`, `deletedBy`). Customers cannot delete conversations; conversations deleted in
    the employee phase stay in the admin history. Repositories must filter out soft-deleted rows by default.
@@ -83,7 +87,7 @@ Expected load: **200–500 users** in Phase 1.
    məlumatım yoxdur..."); greetings and thanks get fixed polite replies; a goodbye gets a fixed reply, closes the
    conversation (`CUSTOMER_ENDED`) and offers the rating; messages with only swearing or anger get a fixed apology (no
    handoff); questions about the bank the AI cannot answer go to an operator automatically (see `rag-pipeline.md`).
-4. **Every answer carries a disclaimer** (localized), e.g. "This answer is generated automatically from internal
+4. **Every answer carries a disclaimer** (in Azerbaijani), e.g. "This answer is generated automatically from internal
    documents. Please verify it against the cited source."
 5. **Expired documents are excluded automatically**: once `expiryDate` has passed, the document stops being used
    in answers without manual action (see `ingestion.md`).

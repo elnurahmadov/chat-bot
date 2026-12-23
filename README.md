@@ -1,7 +1,7 @@
 # Bank Assistant Chatbot
 
 AI assistant for bank customers. A customer opens the "Chatbot" section in the bank application (mobile WebView or
-site) and asks questions in Azerbaijani, Russian or English about the bank's products, services and procedures — the
+site) and asks questions in Azerbaijani about the bank's products, services and procedures — the
 bot answers from the bank's own documents (the knowledge base). Questions the AI cannot answer are handed off to bank
 **operators**; **admins** manage the documents and review the chat history.
 
@@ -15,7 +15,7 @@ The service uses **Retrieval-Augmented Generation (RAG)**:
 
 1. **Ingestion** — documents (PDF, DOCX, HTML, Confluence/SharePoint pages) are parsed, split into chunks,
    converted to embeddings and stored in PostgreSQL (`pgvector`) together with metadata
-   (department, language, version).
+   (department, version).
 2. **Retrieval** — when a customer asks a question, the most relevant chunks of the active documents are found by
    vector similarity.
 3. **Generation** — the LLM receives the question + retrieved chunks + conversation history and writes an answer
@@ -66,7 +66,12 @@ docker compose up -d postgres ollama
 docker compose exec ollama ollama pull bge-m3          # multilingual embeddings
 docker compose exec ollama ollama pull qwen2.5:14b     # chat model
 
-# 3. Run the application (Liquibase migrations run on startup)
+# 3. Voice input: start the speech-to-text server and download the Whisper model (once, ~1.5 GB, kept in a volume)
+docker compose up -d stt
+curl -X POST http://localhost:8000/v1/models/Systran/faster-whisper-medium   # PowerShell: curl.exe
+curl http://localhost:8000/v1/models                                         # the model must be listed
+
+# 4. Run the application (Liquibase migrations run on startup)
 ./gradlew bootRun --args='--spring.profiles.active=local'
 ```
 
@@ -90,6 +95,8 @@ The service starts on `http://localhost:8080/chatbot`. Swagger UI: `http://local
 | `LLM_API_KEY`          | API key (if the endpoint needs one)           | —                                           |
 | `LLM_CHAT_MODEL`       | Chat model name                               | `qwen2.5:14b`                               |
 | `LLM_EMBEDDING_MODEL`  | Embedding model name                          | `bge-m3`                                    |
+| `STT_BASE_URL`         | Self-hosted speech-to-text server, without `/v1` | `http://localhost:8000`                  |
+| `STT_MODEL`            | Whisper model name                            | `Systran/faster-whisper-medium`             |
 | `EMBEDDING_DIMENSIONS` | Vector size (must match Liquibase changeset)  | `1024`                                      |
 | `JWT_ISSUER_URI`       | Identity provider issuer                      | `https://sso.bank.az/realms/customers`      |
 
@@ -106,6 +113,7 @@ Until authentication is integrated the caller is identified by temporary headers
 | `GET`    | `/api/v1/conversations/{id}/messages`              | customer | Messages, incl. operator replies                    |
 | `POST`   | `/api/v1/conversations/{id}/rating`                | customer | 1-5 stars + comment; closes the conversation        |
 | `POST`   | `/api/v1/chat`                                     | customer | Ask a question in the open conversation             |
+| `POST`   | `/api/v1/speech/transcribe`                        | customer | Voice input: recording → text (does not send it)    |
 | `POST`   | `/api/v1/messages/{id}/feedback`                   | customer | "Was my answer helpful? Yes / No"                   |
 | `GET`    | `/api/v1/operator/conversations/waiting`           | operator | Queue: handed-off conversations nobody has taken    |
 | `GET`    | `/api/v1/operator/conversations/mine`              | operator | Conversations taken by the operator                 |
@@ -130,7 +138,7 @@ A Postman collection with every endpoint is in `postman/chatbot.postman_collecti
 
 `frontend/` — React + Vite + TypeScript, three screens of one app: `/` customer chat (responsive, for the mobile
 WebView and the site; the bank application passes `?customerId=...`), `/operator`, `/admin`. All texts are in
-`frontend/src/i18n/az.ts` (Azerbaijani only for now).
+`frontend/src/i18n/az.ts` (the system speaks only Azerbaijani).
 
 ```bash
 cd frontend
@@ -139,9 +147,15 @@ npm run dev      # http://localhost:5173 — proxies /chatbot to the backend on 
 npm run build    # type check + production build (dist/)
 ```
 
+### Voice input
+
+The customer records a question (max 60 s), the self-hosted Whisper server turns it into text, the customer checks the text and
+sends it. Browsers allow the microphone only on HTTPS and on `localhost`. Recordings are not stored and never leave the bank.
+`chatbot.speech.enabled: false` switches the endpoint off (404).
+
 ## Adding knowledge
 
-- **Manually:** upload via `POST /api/v1/admin/documents` with metadata (`department`, `accessLevel`, `language`,
+- **Manually:** upload via `POST /api/v1/admin/documents` with metadata (`department`, `accessLevel`,
   `effectiveDate`).
 - **Automatically:** a scheduled job re-syncs configured sources (Confluence / SharePoint / shared folders) and
   re-embeds only documents whose content hash changed.

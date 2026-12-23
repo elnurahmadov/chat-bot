@@ -575,6 +575,63 @@
       ]
     },
     {
+      "name": "Speech",
+      "item": [
+        {
+          "name": "Transcribe recording",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Customer-Id",
+                "value": "{{customerId}}"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "az"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "audio",
+                  "type": "file",
+                  "src": "",
+                  "description": "Recording: webm, ogg, wav, mp3, mp4 / m4a (max 5 MB). Select the file."
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/speech/transcribe",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "speech",
+                "transcribe"
+              ]
+            },
+            "description": "Turns a customer's recording into text (max 500 characters). Does not send a question and stores nothing. 404 voice input is switched off, 413 too large, 415 other format, 422 empty file or no speech recognized, 429 the previous recording is still being processed, 503 speech-to-text server unavailable."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Text recognized', () => pm.expect(pm.response.json().text).to.be.a('string').and.not.empty);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Feedback",
       "description": "\"Cavabım faydalı oldu mu? Bəli / Xeyr\" on AI answers. Run a chat request first: it stores the answer id in `messageId`.",
       "item": [
@@ -986,12 +1043,6 @@
                   "description": "Optional, defaults to the file name"
                 },
                 {
-                  "key": "language",
-                  "value": "az",
-                  "type": "text",
-                  "description": "Optional: az, ru, en"
-                },
-                {
                   "key": "department",
                   "value": "HR",
                   "type": "text",
@@ -1095,13 +1146,6 @@
                   "type": "text",
                   "disabled": true,
                   "description": "Optional, defaults to the old version's title"
-                },
-                {
-                  "key": "language",
-                  "value": "az",
-                  "type": "text",
-                  "disabled": true,
-                  "description": "Optional, defaults to the old version's language"
                 },
                 {
                   "key": "department",

@@ -244,10 +244,10 @@ class ConversationControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void notFoundMessageIsLocalized() throws Exception {
+    void messagesAreAzerbaijaniWhateverTheAcceptLanguageIs() throws Exception {
         mockMvc.perform(get(BASE + "/{id}", "00000000-0000-0000-0000-000000000000")
                         .header(CUSTOMER_HEADER, "it.conv.locale")
-                        .header("Accept-Language", "az"))
+                        .header("Accept-Language", "ru"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("00000000-0000-0000-0000-000000000000 söhbəti tapılmadı."));
     }

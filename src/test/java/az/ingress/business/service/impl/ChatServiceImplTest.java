@@ -33,16 +33,12 @@ import az.ingress.core.security.CustomerContext;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -57,7 +53,6 @@ import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.document.Document;
-import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.core.io.ByteArrayResource;
 
@@ -70,7 +65,6 @@ class ChatServiceImplTest {
     private static final String QUESTION = "bəs məbləğ?";
     private static final String THANKS = "sağ olun";
     private static final String GOODBYE = "sağ olun, hələlik";
-    private static final String LANGUAGE = "Azerbaijani";
     private static final String USER_PROMPT = "DOCUMENTS:{documents}\nQUESTION:{question}";
     private static final List<ChatTurn.HistoryMessage> HISTORY = List.of(
             new ChatTurn.HistoryMessage(MessageRole.USER, PREVIOUS_QUESTION),
@@ -92,16 +86,6 @@ class ChatServiceImplTest {
     private PiiMasker piiMasker;
     @Mock
     private InFlightQuestionLimiter inFlightLimiter;
-
-    @BeforeEach
-    void setLocale() {
-        LocaleContextHolder.setLocale(Locale.of("az"));
-    }
-
-    @AfterEach
-    void resetLocale() {
-        LocaleContextHolder.resetLocaleContext();
-    }
 
     // --- search text ---
 
@@ -138,7 +122,7 @@ class ChatServiceImplTest {
     @Test
     void bankFollowUpIsSearchedAgainWithThePreviousQuestion() {
         stubTurn(QUESTION);
-        when(questionClassifier.classify(HISTORY, QUESTION, LANGUAGE)).thenReturn(classification(QuestionCategory.BANK_RELATED, null));
+        when(questionClassifier.classify(HISTORY, QUESTION)).thenReturn(classification(QuestionCategory.BANK_RELATED, null));
         when(retrievalService.retrieve(PREVIOUS_QUESTION + " " + QUESTION)).thenReturn(List.of(chunk()));
         stubModel("Nağd kredit üzrə məbləğ 500 AZN-dən 30 000 AZN-ə qədərdir.");
         stubSaveAnswer();
@@ -163,7 +147,7 @@ class ChatServiceImplTest {
     @Test
     void bankFollowUpWithoutChunksIsHandedOff() {
         stubTurn(QUESTION);
-        when(questionClassifier.classify(HISTORY, QUESTION, LANGUAGE)).thenReturn(classification(QuestionCategory.BANK_RELATED, null));
+        when(questionClassifier.classify(HISTORY, QUESTION)).thenReturn(classification(QuestionCategory.BANK_RELATED, null));
         stubHandOff();
 
         ChatAnswerResponse response = service(true).ask(CUSTOMER, new ChatQuestionRequest(CONVERSATION_ID, QUESTION));
@@ -176,7 +160,7 @@ class ChatServiceImplTest {
     @Test
     void bankFollowUpTheModelCannotAnswerIsHandedOff() {
         stubTurn(QUESTION);
-        when(questionClassifier.classify(HISTORY, QUESTION, LANGUAGE)).thenReturn(classification(QuestionCategory.BANK_RELATED, null));
+        when(questionClassifier.classify(HISTORY, QUESTION)).thenReturn(classification(QuestionCategory.BANK_RELATED, null));
         when(retrievalService.retrieve(PREVIOUS_QUESTION + " " + QUESTION)).thenReturn(List.of(chunk()));
         stubModel(PromptTemplates.NO_ANSWER_MARKER);
         stubHandOff();
@@ -190,7 +174,7 @@ class ChatServiceImplTest {
     @Test
     void thanksIsNotSearchedWithThePreviousQuestion() {
         stubTurn(THANKS);
-        when(questionClassifier.classify(HISTORY, THANKS, LANGUAGE)).thenReturn(classification(QuestionCategory.SMALL_TALK, null));
+        when(questionClassifier.classify(HISTORY, THANKS)).thenReturn(classification(QuestionCategory.SMALL_TALK, null));
         stubSaveAnswer();
 
         ChatAnswerResponse response = service(true).ask(CUSTOMER, new ChatQuestionRequest(CONVERSATION_ID, THANKS));
@@ -204,7 +188,7 @@ class ChatServiceImplTest {
     @Test
     void disabledSettingHandsABankQuestionOffWithoutASecondSearch() {
         stubTurn(QUESTION);
-        when(questionClassifier.classify(HISTORY, QUESTION, LANGUAGE)).thenReturn(classification(QuestionCategory.BANK_RELATED, null));
+        when(questionClassifier.classify(HISTORY, QUESTION)).thenReturn(classification(QuestionCategory.BANK_RELATED, null));
         stubHandOff();
 
         ChatAnswerResponse response = service(false).ask(CUSTOMER, new ChatQuestionRequest(CONVERSATION_ID, QUESTION));
@@ -222,7 +206,7 @@ class ChatServiceImplTest {
         when(conversationService.startTurn(CUSTOMER, CONVERSATION_ID, QUESTION))
                 .thenReturn(new ChatTurn(CONVERSATION_ID, UUID.randomUUID(), ConversationStatus.AI_ACTIVE, history));
         when(retrievalService.retrieve(QUESTION)).thenReturn(List.of());
-        when(questionClassifier.classify(history, QUESTION, LANGUAGE)).thenReturn(classification(QuestionCategory.BANK_RELATED, null));
+        when(questionClassifier.classify(history, QUESTION)).thenReturn(classification(QuestionCategory.BANK_RELATED, null));
         stubHandOff();
 
         ChatAnswerResponse response = service(true).ask(CUSTOMER, new ChatQuestionRequest(CONVERSATION_ID, QUESTION));
@@ -245,25 +229,12 @@ class ChatServiceImplTest {
         verify(retrievalService, never()).retrieve(PREVIOUS_QUESTION + " " + QUESTION);
     }
 
-    @ParameterizedTest
-    @CsvSource({"az, Azerbaijani", "ru, Russian", "en, English", "de, English"})
-    void classifierGetsTheLanguageOfTheReplyTemplate(String locale, String language) {
-        LocaleContextHolder.setLocale(Locale.of(locale));
-        stubTurn(QUESTION);
-        when(questionClassifier.classify(HISTORY, QUESTION, language)).thenReturn(classification(QuestionCategory.SMALL_TALK, null));
-        stubSaveAnswer();
-
-        service(true).ask(CUSTOMER, new ChatQuestionRequest(CONVERSATION_ID, QUESTION));
-
-        verify(questionClassifier).classify(HISTORY, QUESTION, language);
-    }
-
     // --- fixed replies ---
 
     @Test
     void thanksGetsTheFixedReplyAndTheConversationStaysOpen() {
         stubTurn(THANKS);
-        when(questionClassifier.classify(HISTORY, THANKS, LANGUAGE)).thenReturn(classification(QuestionCategory.THANKS, null));
+        when(questionClassifier.classify(HISTORY, THANKS)).thenReturn(classification(QuestionCategory.THANKS, null));
         stubSaveAnswer();
 
         ChatAnswerResponse response = service(true).ask(CUSTOMER, new ChatQuestionRequest(CONVERSATION_ID, THANKS));
@@ -276,7 +247,7 @@ class ChatServiceImplTest {
     @Test
     void goodbyeClosesTheConversationAndRequestsARating() {
         stubTurn(GOODBYE);
-        when(questionClassifier.classify(HISTORY, GOODBYE, LANGUAGE)).thenReturn(classification(QuestionCategory.GOODBYE, null));
+        when(questionClassifier.classify(HISTORY, GOODBYE)).thenReturn(classification(QuestionCategory.GOODBYE, null));
         Conversation conversation = new Conversation();
         conversation.close(CloseReason.CUSTOMER_ENDED, Instant.now(), CUSTOMER.customerId());
         ChatMessage saved = new ChatMessage();
@@ -295,7 +266,7 @@ class ChatServiceImplTest {
     @Test
     void goodbyeInAConversationThatCouldNotBeEndedRequestsNoRating() {
         stubTurn(GOODBYE);
-        when(questionClassifier.classify(HISTORY, GOODBYE, LANGUAGE)).thenReturn(classification(QuestionCategory.GOODBYE, null));
+        when(questionClassifier.classify(HISTORY, GOODBYE)).thenReturn(classification(QuestionCategory.GOODBYE, null));
         Conversation conversation = new Conversation();
         conversation.close(CloseReason.EXPIRED, Instant.now(), "system");
         ChatMessage saved = new ChatMessage();
@@ -327,7 +298,7 @@ class ChatServiceImplTest {
     @Test
     void notBankRelatedNamesTheTopic() {
         stubTurn(QUESTION);
-        when(questionClassifier.classify(HISTORY, QUESTION, LANGUAGE))
+        when(questionClassifier.classify(HISTORY, QUESTION))
                 .thenReturn(classification(QuestionCategory.NOT_BANK_RELATED, "Məzuniyyət pulu"));
         stubSaveAnswer();
 
@@ -340,7 +311,7 @@ class ChatServiceImplTest {
     @Test
     void notBankRelatedWithoutTopicUsesTheGeneralRefusal() {
         stubTurn(QUESTION);
-        when(questionClassifier.classify(HISTORY, QUESTION, LANGUAGE)).thenReturn(classification(QuestionCategory.NOT_BANK_RELATED, null));
+        when(questionClassifier.classify(HISTORY, QUESTION)).thenReturn(classification(QuestionCategory.NOT_BANK_RELATED, null));
         stubSaveAnswer();
 
         ChatAnswerResponse response = service(true).ask(CUSTOMER, new ChatQuestionRequest(CONVERSATION_ID, QUESTION));
@@ -351,7 +322,7 @@ class ChatServiceImplTest {
     @Test
     void abusiveMessageGetsTheApologyAndStaysWithTheAi() {
         stubTurn(QUESTION);
-        when(questionClassifier.classify(HISTORY, QUESTION, LANGUAGE)).thenReturn(classification(QuestionCategory.ABUSIVE, null));
+        when(questionClassifier.classify(HISTORY, QUESTION)).thenReturn(classification(QuestionCategory.ABUSIVE, null));
         stubSaveAnswer();
 
         ChatAnswerResponse response = service(true).ask(CUSTOMER, new ChatQuestionRequest(CONVERSATION_ID, QUESTION));
@@ -367,11 +338,10 @@ class ChatServiceImplTest {
                 new ChatbotProperties.Rag(5, 0.5, includePreviousQuestion),
                 new ChatbotProperties.Chat(6),
                 new ChatbotProperties.Guardrail(500, 5),
-                null, null);
+                null, null, null);
         ResourceBundleMessageSource messageSource = new ResourceBundleMessageSource();
-        messageSource.setBasename("messages");
+        messageSource.setBasename("messages_az");
         messageSource.setDefaultEncoding("UTF-8");
-        messageSource.setFallbackToSystemLocale(false);
         return new ChatServiceImpl(client, prompts, conversationService, retrievalService, questionClassifier, piiMasker,
                 inFlightLimiter, properties, messageSource);
     }

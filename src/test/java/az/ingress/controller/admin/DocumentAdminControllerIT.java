@@ -229,7 +229,7 @@ class DocumentAdminControllerIT extends AbstractIntegrationTest {
     }
 
     private String upload(String text, String title, String department) throws Exception {
-        var request = multipart(DOCUMENTS).file(file(text)).param("title", title).param("language", "az").header(HEADER, ADMIN);
+        var request = multipart(DOCUMENTS).file(file(text)).param("title", title).header(HEADER, ADMIN);
         if (department != null) {
             request.param("department", department);
         }

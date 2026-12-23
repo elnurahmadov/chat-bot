@@ -1,4 +1,12 @@
-import { CheckOutlined, CloseOutlined, CustomerServiceOutlined, PlusOutlined, RobotOutlined, SendOutlined } from '@ant-design/icons';
+import {
+  AudioOutlined,
+  CheckOutlined,
+  CloseOutlined,
+  CustomerServiceOutlined,
+  PlusOutlined,
+  RobotOutlined,
+  SendOutlined,
+} from '@ant-design/icons';
 import { Alert, Button, Flex, Input, Spin, Typography } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { customerApi } from '../api/customer';
@@ -6,6 +14,7 @@ import { ApiError, errorText } from '../api/http';
 import type { ChatMessage, Conversation, CurrentConversation } from '../api/types';
 import { useToast } from '../components/Toast';
 import { usePolling } from '../hooks/usePolling';
+import { recordingSupported, useVoiceRecorder } from '../hooks/useVoiceRecorder';
 import { t } from '../i18n';
 import { NegativeFeedbackPanel } from './NegativeFeedbackPanel';
 import { RatingPanel } from './RatingPanel';
@@ -24,6 +33,11 @@ function closedText(conversation: Conversation): string {
   }
 }
 
+/** Seconds as m:ss, e.g. 0:07. */
+function recordingTime(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
 /**
  * The customer's chat (mobile WebView and site). Opening the screen calls POST /conversations/current.
  */
@@ -40,6 +54,8 @@ export function CustomerChat({ customerId }: { customerId: string }) {
   const [goodbyeRating, setGoodbyeRating] = useState(false);
   /** Answer the customer said "Xeyr" to: the comment panel is open for it. */
   const [commentFor, setCommentFor] = useState<string | null>(null);
+  /** A recording is being turned into text. */
+  const [transcribing, setTranscribing] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
   const toast = useToast();
 
@@ -107,10 +123,35 @@ export function CustomerChat({ customerId }: { customerId: string }) {
     bottom.current?.scrollIntoView({ behavior: 'smooth' });
   }, [data?.messages.length, pendingQuestion, ratingOpen, commentFor]);
 
+  /** Puts the recognized text into the question field, after the text already there. It is never sent automatically. */
+  const transcribe = async (audio: Blob) => {
+    setTranscribing(true);
+    try {
+      const { text } = await api.transcribe(audio);
+      setQuestion((previous) => (previous.trim() ? `${previous.trimEnd()} ${text}` : text).slice(0, MAX_QUESTION_LENGTH));
+    } catch (e) {
+      toast.error(errorText(e, t.common.error));
+    } finally {
+      setTranscribing(false);
+    }
+  };
+
+  const voice = useVoiceRecorder(transcribe, (e) =>
+    toast.error(e instanceof DOMException && e.name === 'NotAllowedError' ? t.customer.microphoneDenied : t.common.error),
+  );
+  const { cancel: cancelRecording } = voice;
+
+  // The question field disappears with the end of the conversation, and the recording with it
+  useEffect(() => {
+    if (status === 'CLOSED') {
+      cancelRecording();
+    }
+  }, [status, cancelRecording]);
+
   const send = async (event?: FormEvent) => {
     event?.preventDefault();
     const text = question.trim();
-    if (!conversation || !text || pendingQuestion !== null) {
+    if (!conversation || !text || pendingQuestion !== null || transcribing) {
       return;
     }
     setQuestion('');
@@ -269,24 +310,55 @@ export function CustomerChat({ customerId }: { customerId: string }) {
           </Button>
         </footer>
       ) : (
-        <form className="chat__composer" onSubmit={send}>
-          <Input.TextArea
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            onKeyDown={onKeyDown}
-            placeholder={t.customer.placeholder}
-            maxLength={MAX_QUESTION_LENGTH}
-            autoSize={{ minRows: 1, maxRows: 5 }}
-          />
-          <Button
-            type="primary"
-            htmlType="submit"
-            size="large"
-            icon={<SendOutlined />}
-            disabled={!question.trim() || pendingQuestion !== null}
-            aria-label={t.common.send}
-          />
-        </form>
+        <>
+          {(voice.recording || transcribing) && (
+            <Flex align="center" gap={8} className="chat__voice">
+              {voice.recording ? (
+                <>
+                  <AudioOutlined />
+                  <span>
+                    {t.customer.listening} {recordingTime(voice.seconds)}
+                  </span>
+                  <Button size="small" onClick={voice.stop} aria-label={t.customer.stopRecording}>
+                    ⏹
+                  </Button>
+                  <Button size="small" icon={<CloseOutlined />} onClick={voice.cancel} aria-label={t.common.cancel} />
+                </>
+              ) : (
+                <>
+                  <Spin size="small" /> {t.customer.transcribing}
+                </>
+              )}
+            </Flex>
+          )}
+          <form className="chat__composer" onSubmit={send}>
+            <Input.TextArea
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              onKeyDown={onKeyDown}
+              placeholder={t.customer.placeholder}
+              maxLength={MAX_QUESTION_LENGTH}
+              autoSize={{ minRows: 1, maxRows: 5 }}
+            />
+            {recordingSupported && (
+              <Button
+                size="large"
+                icon={<AudioOutlined />}
+                onClick={voice.start}
+                disabled={voice.recording || transcribing}
+                aria-label={t.customer.record}
+              />
+            )}
+            <Button
+              type="primary"
+              htmlType="submit"
+              size="large"
+              icon={<SendOutlined />}
+              disabled={!question.trim() || pendingQuestion !== null || transcribing}
+              aria-label={t.common.send}
+            />
+          </form>
+        </>
       )}
     </div>
   );

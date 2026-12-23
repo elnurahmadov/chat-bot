@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
+import org.springframework.util.unit.DataSize;
 import org.springframework.validation.annotation.Validated;
 
 import java.time.Duration;
@@ -22,7 +23,8 @@ public record ChatbotProperties(
     @Valid @NotNull Chat chat,
     @Valid @NotNull Guardrail guardrail,
     @Valid @NotNull Ingestion ingestion,
-    @Valid @NotNull Conversation conversation) {
+    @Valid @NotNull Conversation conversation,
+    @Valid @NotNull Speech speech) {
 
     /**
      * @param topK                max number of chunks given to the LLM
@@ -68,5 +70,18 @@ public record ChatbotProperties(
      */
     public record Conversation(@NotNull Duration aiSessionDuration, @NotNull Duration closedViewDuration,
                                @NotNull Duration customerReplyTimeout) {
+    }
+
+    /**
+     * Voice input: the customer's recording is turned into text by a self-hosted, OpenAI-compatible server.
+     *
+     * @param enabled     false: the endpoint answers 404
+     * @param baseUrl     address of the speech-to-text server, without {@code /v1}
+     * @param model       model name sent to the server
+     * @param maxFileSize max size of a recording
+     * @param timeout     max time to wait for the text
+     */
+    public record Speech(@DefaultValue("true") boolean enabled, @NotBlank String baseUrl, @NotBlank String model,
+                         @DefaultValue("5MB") @NotNull DataSize maxFileSize, @NotNull Duration timeout) {
     }
 }

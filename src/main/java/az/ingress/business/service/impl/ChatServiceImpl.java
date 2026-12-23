@@ -179,7 +179,7 @@ public class ChatServiceImpl implements ChatService {
     private ChatAnswerResponse replyWithoutDocuments(CustomerContext customer, ChatTurn turn, String question, long start) {
         QuestionClassifier.Classification classification;
         try {
-            classification = questionClassifier.classify(turn.history(), question, message("chat.reply-language"));
+            classification = questionClassifier.classify(turn.history(), question);
         } catch (RuntimeException ex) {
             log.error("Question classification failed", ex);
             throw new ModelUnavailableException(ex);

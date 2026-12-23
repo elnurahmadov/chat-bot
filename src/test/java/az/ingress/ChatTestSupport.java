@@ -93,7 +93,7 @@ public final class ChatTestSupport {
      * Uploads a text document; returns its id.
      */
     public static String upload(MockMvc mockMvc, String text, String title, String accessLevel) throws Exception {
-        var request = multipart("/api/v1/admin/documents").file(file(text)).param("title", title).param("language", "az")
+        var request = multipart("/api/v1/admin/documents").file(file(text)).param("title", title)
                 .header(ADMIN_HEADER, "it.admin");
         if (accessLevel != null) {
             request.param("accessLevel", accessLevel);

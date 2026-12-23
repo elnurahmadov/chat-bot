@@ -1,4 +1,4 @@
-// All texts of the screens. To add a language, copy this file (e.g. ru.ts) with the same keys and select it in i18n/index.ts.
+// All texts of the screens. The system speaks only Azerbaijani.
 export const az = {
   common: {
     send: 'Göndər',
@@ -38,6 +38,11 @@ export const az = {
   customer: {
     title: 'Chatbot',
     placeholder: 'Sualınızı yazın…',
+    record: 'Səslə yaz',
+    listening: 'Dinləyirəm…',
+    stopRecording: 'Dayandır',
+    transcribing: 'Səs mətnə çevrilir…',
+    microphoneDenied: 'Mikrofona icazə verilməyib. Brauzer ayarlarından icazə verin.',
     thinking: 'Cavab hazırlanır…',
     disclaimer: 'Bu cavab avtomatik yaradılıb.',
     helpful: 'Cavabım faydalı oldu mu?',
@@ -85,7 +90,6 @@ export const az = {
     file: 'Fayl',
     docTitle: 'Başlıq',
     department: 'Departament',
-    language: 'Dil',
     status: 'Status',
     lastUpdated: 'Son yenilənmə',
     uploadedBy: 'Yükləyən',

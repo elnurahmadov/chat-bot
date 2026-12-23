@@ -62,6 +62,11 @@ import static az.ingress.core.enums.DocumentStatus.SUPERSEDED;
 @Transactional(readOnly = true)
 public class DocumentIngestionServiceImpl implements DocumentIngestionService {
 
+    /**
+     * Every document is in Azerbaijani, the only language of the system.
+     */
+    private static final String DOCUMENT_LANGUAGE = "az";
+
     private final DocumentRepository documentRepository;
     private final DocumentFileRepository documentFileRepository;
     private final DocumentMapper documentMapper;
@@ -79,11 +84,9 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
         metadata.put(ACCESS_LEVEL, document.getAccessLevel());
         metadata.put(EMBEDDING_MODEL, document.getEmbeddingModel());
         metadata.put(CHUNK_INDEX, chunkIndex);
+        metadata.put(LANGUAGE, document.getLanguage());
         if (document.getDepartment() != null) {
             metadata.put(DEPARTMENT, document.getDepartment());
-        }
-        if (document.getLanguage() != null) {
-            metadata.put(LANGUAGE, document.getLanguage());
         }
         return metadata;
     }
@@ -187,15 +190,14 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
             document.setTitle(firstText(command.title(), fileName));
             document.setDepartment(blankToNull(command.department()));
             document.setAccessLevel(firstText(command.accessLevel(), properties.ingestion().defaultAccessLevel()));
-            document.setLanguage(blankToNull(command.language()));
         } else {
             document.setTitle(firstText(command.title(), previous.getTitle()));
             document.setDepartment(firstText(command.department(), previous.getDepartment()));
             document.setAccessLevel(firstText(command.accessLevel(), previous.getAccessLevel()));
-            document.setLanguage(firstText(command.language(), previous.getLanguage()));
             document.setVersion(previous.getVersion() + 1);
             document.setPreviousVersionId(previous.getId());
         }
+        document.setLanguage(DOCUMENT_LANGUAGE);
         document.setStatus(ACTIVE);
         document.setEmbeddingModel(properties.ingestion().embeddingModelName());
         document.setUploadedBy(admin.username());

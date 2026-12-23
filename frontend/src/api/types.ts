@@ -36,6 +36,11 @@ export interface ChatAnswer {
   ratingRequested: boolean;
 }
 
+/** Text recognized in a recording; the customer checks it before sending. */
+export interface SpeechTranscription {
+  text: string;
+}
+
 export interface Source {
   documentId: string | null;
   title: string | null;
@@ -112,7 +117,6 @@ export interface DocumentInfo {
   contentType: string | null;
   department: string | null;
   accessLevel: string;
-  language: string | null;
   status: 'ACTIVE' | 'SUPERSEDED' | 'REMOVED';
   chunkCount: number;
   embeddingModel: string;

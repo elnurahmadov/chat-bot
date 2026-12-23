@@ -44,6 +44,8 @@ Banking context: follow the OWASP Top 10 for LLM Applications and the mandatory 
   with HTTP 429 `ProblemDetail`. Counter keyed by customer id; must work across instances (`OPEN`: in-DB counter vs
   shared cache — Phase 1 may start with a single instance).
 - Max context tokens: `chatbot.rag.max-context-tokens`.
+- Voice input: max 5 MB per recording (HTTP 413) and **one transcription at a time per customer** (a second one: HTTP 429;
+  in-memory counter, single instance, like the question limit).
 
 ## Guardrails
 
@@ -56,6 +58,10 @@ Banking context: follow the OWASP Top 10 for LLM Applications and the mandatory 
 
 - Masked in user input before it reaches the LLM, the logs or the database: FIN/PIN, PAN (card numbers), IBAN,
   phone numbers, emails.
+- Voice input: recordings are personal data. They are never stored (disk, database, logs): uploads stay in memory
+  (`spring.servlet.multipart.file-size-threshold`) and the local STT container buffers them in a `tmpfs`. The recognized text
+  is not logged either, only file size, duration and text length. It is returned unmasked to the same customer; masking
+  happens as usual when they send it. `PiiMasker` does not recognize numbers spoken and written as words.
 - `OPEN` — whether documents themselves can contain PII and must be masked at ingestion.
 
 ## Audit & retention
@@ -70,4 +76,6 @@ Banking context: follow the OWASP Top 10 for LLM Applications and the mandatory 
 ## Model hosting
 
 - LLM and embedding model run inside the bank perimeter (OpenAI-compatible endpoint: vLLM / Ollama).
+- The speech-to-text model (Whisper) is self-hosted too; external speech services, including the browser's
+  `SpeechRecognition` API (sends audio to the browser vendor), must not be used.
 - `OPEN` — which models are officially approved by Information Security and whether GPU infrastructure exists.

@@ -25,7 +25,8 @@ class ConversationLifecycleTest {
                 new ChatbotProperties.Chat(6),
                 new ChatbotProperties.Guardrail(500, 5),
                 new ChatbotProperties.Ingestion(500, 50, "INTERNAL", "bge-m3"),
-                new ChatbotProperties.Conversation(DAY, DAY, DAY));
+                new ChatbotProperties.Conversation(DAY, DAY, DAY),
+                null);
     }
 
     @Test
